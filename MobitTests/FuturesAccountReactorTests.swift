@@ -4593,9 +4593,11 @@ final class FuturesAccountReactorTests: XCTestCase {
     wait(for: [displayed], timeout: 3)
     let items = try XCTUnwrap(controller.dataSource?.snapshot().itemIdentifiers)
     XCTAssertEqual(items.map(\.market), ["ETH/KRW"])
-    XCTAssertEqual(items.first?.evaluationPrice, 100_000)
-    XCTAssertEqual(items.first?.evaluationProfitLoss, 0)
-    XCTAssertEqual(items.first?.profitRate, 0)
+    // 스냅샷의 첫 종목에 실제로 연결된 최신 평가값을 검증한다.
+    let firstRow = IndexPath(row: 0, section: 0)
+    XCTAssertEqual(controller.displayedCrypto(at: firstRow)?.evaluationPrice, 100_000)
+    XCTAssertEqual(controller.displayedCrypto(at: firstRow)?.evaluationProfitLoss, 0)
+    XCTAssertEqual(controller.displayedCrypto(at: firstRow)?.profitRate, 0)
     func summary(_ identifier: String) throws -> String {
       let label = try XCTUnwrap(
         descendants(controller.view).first { $0.accessibilityIdentifier == identifier } as? UILabel
@@ -4618,10 +4620,15 @@ final class FuturesAccountReactorTests: XCTestCase {
       state: futures.currentState,
       mutation: .status(.finished([verified]))
     )
-    flushDisplay()
-    XCTAssertEqual(controller.dataSource?.snapshot().itemIdentifiers.first?.evaluationPrice, 200_000)
-    XCTAssertEqual(controller.dataSource?.snapshot().itemIdentifiers.first?.evaluationProfitLoss, 100_000)
-    XCTAssertEqual(controller.dataSource?.snapshot().itemIdentifiers.first?.profitRate, 100)
+    // 검증 완료 상태의 평가금액이 첫 행의 표시 모델에 반영될 때까지 기다린다.
+    let valuationDisplayed = XCTNSPredicateExpectation(
+      predicate: NSPredicate { _, _ in controller.displayedCrypto(at: firstRow)?.evaluationPrice == 200_000 },
+      object: nil
+    )
+    wait(for: [valuationDisplayed], timeout: 3)
+    XCTAssertEqual(controller.displayedCrypto(at: firstRow)?.evaluationPrice, 200_000)
+    XCTAssertEqual(controller.displayedCrypto(at: firstRow)?.evaluationProfitLoss, 100_000)
+    XCTAssertEqual(controller.displayedCrypto(at: firstRow)?.profitRate, 100)
     XCTAssertTrue(try summary("futures.main.equity").contains("200,000"))
     XCTAssertTrue(try summary("futures.main.pnl").contains("100,000"))
     XCTAssertTrue(try summary("futures.main.roe").contains("100"))
@@ -4639,7 +4646,7 @@ final class FuturesAccountReactorTests: XCTestCase {
     futures.stub.state.value = futures.reduce(state: futures.currentState, mutation: .snapshot(snapshot, [:]))
     futures.stub.state.value = futures.reduce(state: futures.currentState, mutation: .status(.refreshing))
     flushDisplay()
-    XCTAssertEqual(controller.dataSource?.snapshot().itemIdentifiers.first?.evaluationPrice, 200_000)
+    XCTAssertEqual(controller.displayedCrypto(at: firstRow)?.evaluationPrice, 200_000)
     XCTAssertTrue(try summary("futures.main.equity").contains("200,000"))
     // 손실이 나도 총평가는 현금을 제외한 증거금과 평가손익의 합이어야 한다.
     let lossQuote = FuturesMarkQuote(
@@ -4666,7 +4673,7 @@ final class FuturesAccountReactorTests: XCTestCase {
     )
     flushDisplay()
     XCTAssertEqual(try summary("futures.main.roe"), "-")
-    XCTAssertNil(controller.dataSource?.snapshot().itemIdentifiers.first?.evaluationProfitLoss)
+    XCTAssertNil(controller.displayedCrypto(at: firstRow)?.evaluationProfitLoss)
     let cashOnly = FuturesAccountSnapshot(revision: 2, accounts: [.init(id: account, availableBalance: 10_000_000)])
     futures.stub.state.value = futures.reduce(state: futures.currentState, mutation: .snapshot(cashOnly, [:]))
     flushDisplay()

@@ -223,6 +223,28 @@ final class PortfolioCalculatorTests: XCTestCase {
   }
 
   @MainActor
+  func testUnreadableHoldingsShowStorageErrorAndRecoverToEmpty() throws {
+    // 원장을 읽지 못한 시점과 정상 빈 목록이 도착한 시점을 구분한다.
+    let reactor = InvestReactor(mainUseCase: DelistingMarketFixtureUseCase())
+    reactor.isStubEnabled = true
+    reactor.stub.state.value = reactor.reduce(state: reactor.initialState, mutation: .setUserCrypto(nil))
+    // 화면의 실제 바인딩과 지연된 목록 반영을 확인한다.
+    let controller = InvestmentViewController(reactor: reactor)
+    controller.loadViewIfNeeded()
+    XCTAssertNil(reactor.currentState.cryptos)
+    XCTAssertEqual(controller.emptyLabel.text, FuturesText.text("futures_storage_error"))
+    XCTAssertEqual(controller.totalBuyPrice.text, InvestmentViewController.unavailableText)
+    XCTAssertFalse(controller.noResultView.isHidden)
+
+    reactor.stub.state.value = reactor.reduce(state: reactor.currentState, mutation: .setUserCrypto([]))
+    // 정상적인 빈 목록은 저장 오류와 다른 안내로 복구된다.
+    let recovered = expectation(for: NSPredicate { _, _ in
+      controller.emptyLabel.text == FuturesText.text("trade_no_coins")
+    }, evaluatedWith: nil)
+    wait(for: [recovered], timeout: 2)
+  }
+
+  @MainActor
   func testInvestmentScrollEndsWithLatestHoldingsAndMarketSupport() {
     // 거래소 응답과 보유 시세의 도착 순서를 독립적으로 제어한다.
     let reactor = InvestReactor(mainUseCase: DelistingMarketFixtureUseCase())
@@ -854,15 +876,16 @@ final class PortfolioCalculatorTests: XCTestCase {
 
   @MainActor
   func testUnsupportedInvestmentButtonOpensExistingConfirmationAndCancelKeepsAssets() throws {
-    // 지원이 종료된 보유 종목을 실제 목록의 diffable 데이터로 전달한다.
+    // 실시간 시세가 들어오지 않는 종목으로 정산 취소에 따른 변경만 검사한다.
     var crypto = makeCrypto(
       evaluationPrice: 5_340,
       evaluationProfitLoss: 340,
       buyAmount: 5_000,
-      marketName: "GEOD/KRW",
+      marketName: "ZZQATEST/KRW",
       costBasisKRW: 5_000
     )
     crypto.staticData.exchange = ExchangeSelectionStore.currentExchange
+    crypto.dynamicData.exchange = crypto.staticData.exchange
     // 확인창은 목록 상태가 아니라 실제 저장된 보유 자산을 기준으로 정산액을 산출한다.
     let previousHoldings = UserDefaults.standard.object(forKey: UserDataManager.Keys.userCryptoList)
     UserDataManager.userCryptoList = [crypto]

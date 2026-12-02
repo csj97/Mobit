@@ -479,37 +479,107 @@ final class UserDataManagerTests: XCTestCase {
     XCTAssertNil(UserDefaults.standard.data(forKey: UserDataManager.Keys.pendingInvestmentState))
   }
 
-  func testLegacyCryptoMigrationPreservesValues() {
-    let legacy = LegacyModel(
-      staticData: LegacyStatic(
-        marketName: "BTC/KRW",
-        cryptoName: "비트코인",
-        holdingQuantity: 2,
-        averageBuyPrice: 100,
-        buyAmount: 200
-      ),
-      dynamicData: LegacyDynamic(
-        marketName: "BTC/KRW",
-        profitRate: 10,
-        evaluationProfitLoss: 20,
-        evaluationPrice: 220
-      )
-    )
+  func testLegacyHoldingsWithoutIdentifiersKeepValuesAndStableAlertIDs() throws {
+    // 거래소와 UUID가 저장되지 않던 구버전의 보유 목록이다.
+    let original = Data(#"""
+      [{"staticData":{"marketName":"BTC/KRW","cryptoName":"비트코인","holdingQuantity":2,"averageBuyPrice":100,"buyAmount":200},
+        "dynamicData":{"marketName":"BTC/KRW","profitRate":10,"evaluationProfitLoss":20,"evaluationPrice":220}}]
+      """#.utf8)
+    UserDefaults.standard.set(original, forKey: UserDataManager.Keys.userCryptoList)
+    // 구버전 보유 목록을 처음 읽을 때 발급한 UUID를 비교 기준으로 사용한다.
+    let holding = try XCTUnwrap(UserDataManager.userCryptoList?.first)
+    // 알림용 스냅샷을 반복 조회해도 같은 보유 건 UUID가 반환돼야 한다.
+    let alerts = try UserDataManager.holdingAlertSnapshots()
+    XCTAssertEqual(alerts.map(\.id), [holding.identifier])
+    XCTAssertEqual(try UserDataManager.holdingAlertSnapshots().map(\.id), [holding.identifier])
+    XCTAssertEqual(holding.staticData.marketName, "BTC/KRW")
+    XCTAssertEqual(holding.staticData.exchange, .upbit)
+    XCTAssertEqual(holding.staticData.cryptoName, "비트코인")
+    XCTAssertEqual(holding.staticData.holdingQuantity, 2)
+    XCTAssertEqual(holding.staticData.averageBuyPrice, 100)
+    XCTAssertEqual(holding.staticData.buyAmount, 200)
+    XCTAssertEqual(holding.dynamicData.exchange, .upbit)
+    XCTAssertEqual(holding.dynamicData.profitRate, 10)
+    XCTAssertEqual(holding.dynamicData.evaluationProfitLoss, 20)
+    XCTAssertEqual(holding.dynamicData.evaluationPrice, 220)
+    XCTAssertNil(holding.dynamicData.settlementPriceSnapshot)
+  }
 
-    let migrated = UserDataMigration.migrateUserCryptoList(from: [legacy])
+  @MainActor
+  func testDamagedHoldingIDPreservesBothExchangeLedgersAndBlocksWrites() throws {
+    // 같은 종목을 양쪽 계좌에서 매매해 실제 잔고·원가·실현손익을 남긴다.
+    let market = "AUDIT/KRW"
+    for exchange in [Exchange.upbit, .bithumb] {
+      UserDataManager.updateUserInformation(MobitUserInformation(userAvailableBalance: 100_000), for: exchange)
+      _ = try TradeOrderService.executeBid(
+        marketName: market,
+        cryptoName: "AUDIT",
+        currentPrice: 10_000,
+        quantity: 2,
+        exchange: exchange
+      ).get()
+      _ = try TradeOrderService.executeAsk(marketName: market, currentPrice: 12_000, quantity: 1, exchange: exchange).get()
+    }
 
-    XCTAssertEqual(migrated.count, 1)
-    XCTAssertEqual(migrated[0].staticData.marketName, "BTC/KRW")
-    XCTAssertEqual(migrated[0].staticData.exchange, Exchange.upbit)
-    XCTAssertEqual(migrated[0].staticData.cryptoName, "비트코인")
-    XCTAssertEqual(migrated[0].staticData.holdingQuantity, 2)
-    XCTAssertEqual(migrated[0].staticData.averageBuyPrice, 100)
-    XCTAssertEqual(migrated[0].staticData.buyAmount, 200)
-    XCTAssertEqual(migrated[0].dynamicData.exchange, Exchange.upbit)
-    XCTAssertEqual(migrated[0].dynamicData.profitRate, 10)
-    XCTAssertEqual(migrated[0].dynamicData.evaluationProfitLoss, 20)
-    XCTAssertEqual(migrated[0].dynamicData.evaluationPrice, 220)
-    XCTAssertNil(migrated[0].dynamicData.settlementPriceSnapshot)
+    // 정상 원장과 주문 시 함께 저장되는 값을 기준으로 삼는다.
+    let defaults = UserDefaults.standard
+    // 현물 보유 원장의 저장 키다.
+    let holdingsKey = UserDataManager.Keys.userCryptoList
+    // 거래소별 자산이 유효한 상태에서 저장된 원본이다.
+    let original = try XCTUnwrap(defaults.data(forKey: holdingsKey))
+    // 지정한 거래소의 UUID만 바꾸기 위한 행 목록이다.
+    let rows = try XCTUnwrap(JSONSerialization.jsonObject(with: original) as? [[String: Any]])
+    // 보유분과 함께 보호해야 하는 계좌·이력 키다.
+    let balancesAndHistory = [
+      UserDataManager.Keys.userInformationByExchange, UserDataManager.Keys.userTransactionList,
+      UserDataManager.Keys.userValidTransactionList, UserDataManager.Keys.userPNLHistory
+    ]
+    // 실패한 주문이나 정산이 계좌·거래 이력을 변경했는지 비교할 원본이다.
+    let before = try balancesAndHistory.map { try XCTUnwrap(defaults.data(forKey: $0)) }
+    // 자산별 원가·식별자의 비교 기준이다.
+    let holdings = try XCTUnwrap(UserDataManager.userCryptoList)
+    // 손상시킬 빗썸 보유분의 위치다.
+    let index = try XCTUnwrap(holdings.firstIndex { $0.staticData.exchange == .bithumb })
+    XCTAssertEqual(Set(holdings.map { $0.staticData.exchange }), [.upbit, .bithumb])
+    XCTAssertEqual(holdings.map { $0.staticData.costBasisKRW }, [10_000, 10_000])
+    XCTAssertEqual(try UserDataManager.holdingAlertSnapshots().map(\.id), holdings.map(\.identifier))
+    XCTAssertEqual(defaults.data(forKey: holdingsKey), original)
+
+    // 정상 빗썸 보유 건과 UUID가 없던 구형 보유 건이 한 목록에 있어도 각각의 원가를 유지한다.
+    var mixedRows = rows
+    // 업비트 보유 건에서 최상위 identifier 키만 제거한다.
+    let otherIndex = try XCTUnwrap(holdings.firstIndex { $0.staticData.exchange == .upbit })
+    mixedRows[otherIndex].removeValue(forKey: "identifier")
+    defaults.set(try JSONSerialization.data(withJSONObject: mixedRows), forKey: holdingsKey)
+    // 업비트 보유 건에 UUID를 발급한 뒤 빗썸 UUID와 양쪽 원가를 확인한다.
+    let migrated = try XCTUnwrap(UserDataManager.userCryptoList)
+    XCTAssertEqual(migrated[index].identifier, holdings[index].identifier)
+    XCTAssertEqual(migrated.map { $0.staticData.exchange }, holdings.map { $0.staticData.exchange })
+    XCTAssertEqual(migrated.map { $0.staticData.costBasisKRW }, holdings.map { $0.staticData.costBasisKRW })
+    XCTAssertEqual(try UserDataManager.holdingAlertSnapshots().map(\.id), migrated.map(\.identifier))
+
+    for invalidID: Any in ["invalid-uuid" as Any, NSNull()] {
+      // 빗썸 보유 건의 식별자 하나만 손상시킨다.
+      var damagedRows = mixedRows
+      damagedRows[index]["identifier"] = invalidID
+      // 읽기 실패 후에도 바이트 단위로 보존해야 할 원본이다.
+      let damaged = try JSONSerialization.data(withJSONObject: damagedRows)
+      defaults.set(damaged, forKey: holdingsKey)
+
+      XCTAssertNil(UserDataManager.userCryptoList)
+      XCTAssertThrowsError(try UserDataManager.holdingAlertSnapshots())
+      XCTAssertThrowsError(try UserDataManager.settleLegacyBTCMarketHoldings())
+      XCTAssertThrowsError(try TradeOrderService.executeAsk(
+        marketName: market,
+        currentPrice: 10_000,
+        quantity: 1,
+        exchange: .upbit
+      ).get()) { XCTAssertEqual($0 as? TradeOrderValidator.ValidationError, .invalidStoredData) }
+      XCTAssertThrowsError(try TradeOrderService.executeDelistingSettlement(marketName: market, exchange: .bithumb).get())
+      XCTAssertEqual(defaults.data(forKey: holdingsKey), damaged)
+      XCTAssertEqual(balancesAndHistory.map { defaults.data(forKey: $0) }, before)
+      XCTAssertNil(defaults.object(forKey: UserDataManager.Keys.pendingInvestmentState))
+    }
   }
 
   func testLegacyFavoriteMigrationPreservesCountAndMapsToUpbitPairID() {

@@ -397,13 +397,70 @@ final class TradingScreenReleaseQATests: XCTestCase {
         XCTAssertEqual(main.tableView.numberOfRows(inSection: 0), 1)
         if finalTab == .hold {
           XCTAssertTrue(main.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) is MainHoldingTableViewCell)
-          XCTAssertEqual(main.dataSource?.snapshot().itemIdentifiers.first?.holdingQuantity, 2)
+          XCTAssertEqual(main.displayedCrypto(at: IndexPath(row: 0, section: 0))?.holdingQuantity, 2)
         } else {
           XCTAssertTrue(main.tableView.cellForRow(at: IndexPath(row: 0, section: 0)) is MainCryptoTableViewCell)
-          XCTAssertNil(main.dataSource?.snapshot().itemIdentifiers.first?.holdingQuantity)
+          XCTAssertNil(main.displayedCrypto(at: IndexPath(row: 0, section: 0))?.holdingQuantity)
         }
       }
     }
+  }
+
+  @MainActor
+  func testBitcoinSearchKeepsVisibleCellWhenQuoteChanges() throws {
+    // 시세 도착 시점만 제어하고 실제 검색·목록 바인딩을 사용한다.
+    let market = MainReactor(
+      mainUseCase: ReleaseQAPendingMarketsUseCase(response: .never()),
+      tickerSocketService: ReleaseQAQuietTickerSocket()
+    )
+    market.isStubEnabled = true
+    // 실제로 표시된 셀의 인스턴스와 가격 레이블을 확인한다.
+    let main = MainViewController(reactor: market, networkAvailability: .empty())
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844)) // 테이블에 표시 영역을 제공한다.
+    window.rootViewController = main
+    window.isHidden = false
+    defer { window.isHidden = true }
+    main.view.frame = window.bounds
+    main.view.layoutIfNeeded()
+    main.searchBar.text = "BTC"
+    // 검색 결과는 매번 같은 한 줄이어야 한다.
+    let firstRow = IndexPath(row: 0, section: 0)
+    // 거래대금을 먼저 바꾸고, 다음 갱신에서는 가격과 UUID를 함께 바꾼다.
+    var bitcoin = CryptoCellInfo(
+      cryptoName: "비트코인",
+      market: "BTC/KRW",
+      tradePrice: 100,
+      signedChangeRate: 0,
+      change: "EVEN",
+      accTradePrice24h: 1_000_000
+    )
+    func showQuote() {
+      // 테스트 목록에 ETH/KRW를 포함해 BTC 검색 필터도 거치게 한다.
+      var state = market.initialState
+      state.totalCryptoList = [CryptoCellInfo(cryptoName: "이더리움", market: "ETH/KRW"), bitcoin]
+      market.stub.state.value = state
+      // 첫 행의 표시 모델에 이번 시세가 반영될 때까지 기다린다.
+      let rendered = XCTNSPredicateExpectation(
+        predicate: NSPredicate { _, _ in main.displayedCrypto(at: firstRow) == bitcoin },
+        object: nil
+      )
+      wait(for: [rendered], timeout: 3)
+      main.tableView.layoutIfNeeded()
+      XCTAssertEqual(main.tableView.numberOfRows(inSection: 0), 1)
+    }
+    showQuote()
+    // 이후 모든 갱신이 이 인스턴스의 레이블에 직접 반영되어야 한다.
+    let original = try XCTUnwrap(main.tableView.cellForRow(at: firstRow) as? MainCryptoTableViewCell)
+    XCTAssertEqual(original.cryptoPrice.text, "100")
+    bitcoin.accTradePrice24h = 2_000_000
+    showQuote()
+    XCTAssertTrue(main.tableView.cellForRow(at: firstRow) === original)
+    XCTAssertEqual(original.cryptoAccTradePrice.text, "2백만")
+    bitcoin.tradePrice = 120
+    bitcoin.identifier = UUID()
+    showQuote()
+    XCTAssertTrue(main.tableView.cellForRow(at: firstRow) === original)
+    XCTAssertEqual(original.cryptoPrice.text, "120")
   }
 
   @MainActor
@@ -467,14 +524,8 @@ final class TradingScreenReleaseQATests: XCTestCase {
         wait(for: [switched], timeout: 2)
         main.tableView.isHidden = false
         main.noHoldView.isHidden = true
-        // 실제 Diffable 셀 공급자를 통해 보유 전용 셀을 생성한다.
-        var snapshot = NSDiffableDataSourceSnapshot<TableViewSection, CryptoCellInfo>()
-        snapshot.appendSections([.main])
-        snapshot.appendItems([info], toSection: .main)
-        // 이전 Diffable 작업과 셀 생성이 끝난 뒤 실제 텍스트 좌표를 확인한다.
-        let applied = expectation(description: "Holding layout row applied")
-        main.dataSource?.applySnapshotUsingReloadData(snapshot) { applied.fulfill() }
-        wait(for: [applied], timeout: 2)
+        // 보유 행을 직접 목록에 넣어 셀과 헤더의 열 위치를 비교한다.
+        main.updateDisplayedRows([info])
         window.setNeedsLayout()
         window.layoutIfNeeded()
         main.view.setNeedsLayout()

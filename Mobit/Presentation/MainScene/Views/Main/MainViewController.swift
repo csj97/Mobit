@@ -57,7 +57,18 @@ final class SelfSizingContentView: UIView {
 class MainViewController: MobitBaseViewController {
   
   weak var coordinator: MainCoordinator?
-  var dataSource: UITableViewDiffableDataSource<TableViewSection, CryptoCellInfo>?
+  // 시세가 바뀌어도 같은 마켓과 셀 종류는 같은 행으로 식별한다.
+  struct MarketRowID: Hashable {
+    // ETH/KRW와 ETH/BTC처럼 결제 통화가 다른 마켓을 구분한다.
+    let market: String
+    // 같은 마켓이라도 일반 시세 셀과 보유 탭 셀을 구분한다.
+    let isHolding: Bool
+  }
+
+  // 스냅샷에는 화면에 표시할 행 ID를 정렬된 순서로 담는다.
+  var dataSource: UITableViewDiffableDataSource<TableViewSection, MarketRowID>?
+  // 셀을 구성하거나 탭한 종목을 찾을 때 행 ID로 조회하는 표시 데이터다.
+  var displayedQuotes: [MarketRowID: CryptoCellInfo] = [:]
   var disposeBag = DisposeBag()
   var reactor: MainReactor
   private let futuresReactor: FuturesAccountReactor?
@@ -359,10 +370,8 @@ class MainViewController: MobitBaseViewController {
 	super.viewDidLoad()
 	self.view.backgroundColor = .mobitColors(.backgroundPrimary)
 	
-	// DiffableDataSource 사용을 위해 Hashable하게 데이터 모델이 수정됨에 따라 데이터 안정화를 위한 덮어쓰기 (구버전 사용자 에러 방지)
-	let list = UserDataManager.userCryptoList
-	UserDataManager.userCryptoList = list
-	
+    UserDataManager.publishCurrentHoldings()
+
 	self.addViews()
 	self.setPortfolioSummaryView()
 	self.setSearchBar()
@@ -524,25 +533,32 @@ class MainViewController: MobitBaseViewController {
 	}
 	// 거래소별 자산 분리: 현재 선택 거래소 보유분만 합산한다.
 	let currentExchange = ExchangeSelectionStore.currentExchange
-	let cryptos = (cryptos ?? []).filter { $0.staticData.exchange == currentExchange }
+	guard let cryptos else {
+      totalBalanceLabel.attributedText = attributedPortfolioKRW(nil)
+      profitLossValueLabel.attributedText = attributedPortfolioKRW(nil)
+      evaluationPriceValueLabel.attributedText = attributedPortfolioKRW(nil)
+      profitRateValueLabel.text = "-"
+      return
+    }
+    let holdings = cryptos.filter { $0.staticData.exchange == currentExchange }
 	let availableBalance = UserDataManager.userInformation?.userAvailableBalance ?? 0
 	// BTC 마켓 보유분은 BTC 단위로 기록되므로 합산 전에 원화로 환산한다.
 	let btcKRWPrice = AppDataManager.shared.lastBTCKRWPrice()
 	let totalBalance = PortfolioCalculator.totalAssetValue(
 	  availableBalance: availableBalance,
-	  cryptos: cryptos,
+	  cryptos: holdings,
 	  btcKRWPrice: btcKRWPrice
 	)
 	let totalBuyAmount = PortfolioCalculator.totalBuyAmount(
-	  cryptos: cryptos,
+	  cryptos: holdings,
 	  btcKRWPrice: btcKRWPrice
 	)
 	let totalProfitLoss = PortfolioCalculator.totalEvaluationProfitLoss(
-	  cryptos: cryptos,
+	  cryptos: holdings,
 	  btcKRWPrice: btcKRWPrice
 	)
 	let totalEvaluationPrice = PortfolioCalculator.totalEvaluationPrice(
-	  cryptos: cryptos,
+	  cryptos: holdings,
 	  btcKRWPrice: btcKRWPrice
 	)
 	let totalProfitRate: Double? = {
@@ -659,35 +675,20 @@ class MainViewController: MobitBaseViewController {
 	// 하단 탭바에 마지막 행이 가리지 않도록 여백 확보
 	self.tableView.contentInset = UIEdgeInsets(top: 0, left: 0, bottom: 70, right: 0)
 	
-	self.dataSource = SkeletonDiffableDataSource<TableViewSection, CryptoCellInfo>(
+	self.dataSource = SkeletonDiffableDataSource<TableViewSection, MarketRowID>(
 	  tableView: self.tableView,
 	  skeletonCellIdentifier: self.cellIndentifier,
 	  prepareCellForSkeleton: { cell in
 		(cell as? MainCryptoTableViewCell)?.prepareForSkeleton()
 	  }
-	) { [weak self] (tableView, indexPath, crypto) -> UITableViewCell? in
-	  guard let self = self else { return UITableViewCell() }
-
-	  // 보유 탭은 전용 셀(평가금액·보유량/평균매수가/수익률·평가손익)
-	  if self.selectedTab == .hold {
-		guard let cell = tableView.dequeueReusableCell(
-		  withIdentifier: MainHoldingTableViewCell.reuseIdentifier,
-		  for: indexPath
-		) as? MainHoldingTableViewCell else { return UITableViewCell() }
-		cell.configure(
-		  crypto: crypto,
-		  product: self.futuresReactor == nil ? .spot : .perpetual
-		)
-		return cell
-	  }
-
-	  guard let cell = tableView.dequeueReusableCell(
-		withIdentifier: self.cellIndentifier,
-		for: indexPath
-	  ) as? MainCryptoTableViewCell else { return UITableViewCell() }
-
-	  cell.configure(crypto: crypto, isScrolling: self.isSocketUpdating)
-	  cell.selectionStyle = .none
+	) { [weak self] (tableView, indexPath, rowID) -> UITableViewCell? in
+      guard let self, let crypto = self.displayedQuotes[rowID] else { return nil }
+      // 행의 종류에 맞는 셀 재사용 식별자를 선택한다.
+      let reuseIdentifier = rowID.isHolding ? MainHoldingTableViewCell.reuseIdentifier : self.cellIndentifier
+      // 이 행의 데이터를 표시할 셀을 테이블에서 가져온다.
+      let cell = tableView.dequeueReusableCell(withIdentifier: reuseIdentifier, for: indexPath)
+      cell.selectionStyle = .none
+      self.configure(cell, with: crypto)
 	  return cell
 	}
 	
@@ -696,6 +697,14 @@ class MainViewController: MobitBaseViewController {
 	self.tableView.delegate = self
   }
   
+  private func configure(_ cell: UITableViewCell, with crypto: CryptoCellInfo) {
+    if let holdingCell = cell as? MainHoldingTableViewCell {
+      holdingCell.configure(crypto: crypto, product: futuresReactor == nil ? .spot : .perpetual)
+    } else if let marketCell = cell as? MainCryptoTableViewCell {
+      marketCell.configure(crypto: crypto, isScrolling: isSocketUpdating)
+    }
+  }
+
   func setButtonGesture() {
 	self.currentPriceButton.addTarget(
 	  self, action: #selector(tapOnSortButton(_:)), for: .touchUpInside
@@ -1543,7 +1552,7 @@ extension MainViewController: View {
 	  }
 	  // 보유 코인만 남기고, 보유데이터(보유량/평단/평가금액/수익률)를 표시 시세 기준으로 채운다.
 	  let holdingByMarket = Dictionary(
-        self.reactor.currentState.userCryptos
+        (self.reactor.currentState.userCryptos ?? [])
           .filter { $0.staticData.exchange == currentExchange }
           .map { ($0.staticData.exchangePairID, $0) },
 		uniquingKeysWith: { first, _ in first }
@@ -1613,7 +1622,7 @@ extension MainViewController: View {
 	  }
 	  // 초기 순서: 보유 목록 순서 기준 (마켓 정렬 영향 없음)
 	  let order = Dictionary(
-        self.reactor.currentState.userCryptos
+        (self.reactor.currentState.userCryptos ?? [])
           .filter { $0.staticData.exchange == ExchangeSelectionStore.currentExchange }
           .enumerated()
           .map { ($1.staticData.exchangePairID, $0) },
@@ -1670,26 +1679,63 @@ extension MainViewController: View {
 	self.view.setNeedsLayout()
   }
   
-  /// 스냅샷 적용
   private func applySnapshot(cellInfos: [CryptoCellInfo]) {
-	// 이전 탭에서 예약한 목록이 전환 후 화면에 적용되지 않도록 한다.
-	let selectedTab = self.selectedTab
-	DispatchQueue.main.async { [weak self] in
-	  guard let self = self, self.selectedTab == selectedTab else { return }
-	  
-	  self.updateMarketListSkeleton()
-	  guard !self.tableView.sk.isSkeletonActive else { return }
-      // 가격이 바뀌면 Diffable이 행을 교체하므로 터치 중인 셀은 선택 처리가 끝날 때까지 유지한다.
-      if self.tableView.visibleCells.contains(where: \.isHighlighted) {
-        self.needsRefreshAfterHighlight = true
-        return
+    // 이전 탭에서 예약한 목록이 전환 후 화면에 적용되지 않도록 한다.
+    let selectedTab = self.selectedTab
+    DispatchQueue.main.async { [weak self] in
+      guard let self, self.selectedTab == selectedTab else { return }
+      self.updateMarketListSkeleton()
+      guard !self.tableView.sk.isSkeletonActive else { return }
+      self.updateDisplayedRows(cellInfos)
+    }
+  }
+
+  func updateDisplayedRows(_ cellInfos: [CryptoCellInfo]) {
+    guard let dataSource = self.dataSource else { return }
+    // 이번 목록에서 같은 행 ID가 여러 번 나오면 첫 번째 데이터를 사용한다.
+    var quotes: [MarketRowID: CryptoCellInfo] = [:]
+    // 필터와 정렬이 결정한 순서를 보존한다.
+    var rows: [MarketRowID] = []
+    // 이전에 표시한 목록에도 있고 모델 값이 달라진 행 ID를 모은다.
+    var changedRows: [MarketRowID] = []
+    for crypto in cellInfos {
+      // 선택한 탭에 따라 같은 마켓도 보유 행과 일반 행으로 구분한다.
+      let row = MarketRowID(market: crypto.market, isHolding: selectedTab == .hold)
+      guard quotes[row] == nil else { continue }
+      rows.append(row)
+      quotes[row] = crypto
+      if let previous = self.displayedQuotes[row], previous != crypto {
+        changedRows.append(row)
       }
-	  var snapshot = NSDiffableDataSourceSnapshot<TableViewSection, CryptoCellInfo>()
-	  snapshot.appendSections([.main])
-	  snapshot.appendItems(cellInfos, toSection: .main)
-	  
-	  self.dataSource?.apply(snapshot, animatingDifferences: false)
-	}
+    }
+
+    // 현재 스냅샷과 새 목록의 행 ID 및 순서를 비교한다.
+    let current = dataSource.snapshot()
+    // 보유 탭 전환도 셀 종류가 달라지므로 구조 변경으로 취급한다.
+    let structureChanged = current.sectionIdentifiers != [.main] || current.itemIdentifiers != rows
+    guard structureChanged || !changedRows.isEmpty else { return }
+    // 셀을 누르는 동안에는 행의 추가·삭제·이동을 미룬다.
+    if structureChanged && self.tableView.visibleCells.contains(where: \.isHighlighted) {
+      self.needsRefreshAfterHighlight = true
+      return
+    }
+    self.displayedQuotes = quotes
+    if !structureChanged {
+      // 행 ID와 순서가 같으면 스냅샷 적용을 생략하고 변경된 행의 셀만 갱신한다.
+      for row in changedRows {
+        guard let indexPath = dataSource.indexPath(for: row),
+              let cell = tableView.cellForRow(at: indexPath),
+              let crypto = quotes[row] else { continue }
+        configure(cell, with: crypto)
+      }
+      return
+    }
+    // 새 행 순서를 적용하면서 표시 데이터도 달라진 기존 행을 함께 갱신한다.
+    var snapshot = NSDiffableDataSourceSnapshot<TableViewSection, MarketRowID>()
+    snapshot.appendSections([.main])
+    snapshot.appendItems(rows, toSection: .main)
+    snapshot.reconfigureItems(changedRows)
+    dataSource.apply(snapshot, animatingDifferences: false)
   }
 
   private func refreshDisplayedList(totalList: [CryptoCellInfo]? = nil) {
@@ -1708,7 +1754,9 @@ extension MainViewController: View {
 	  self.noHoldView.isHidden = false
 	  if let futuresReactor {
 		self.noHoldLabel.text = FuturesText.text(futuresReactor.currentState.loadFailed ? "futures_storage_error" : "futures_no_position")
-	  }
+	  } else {
+        self.noHoldLabel.text = FuturesText.text(reactor.currentState.userCryptos == nil ? "futures_storage_error" : "trade_no_coins")
+      }
 	  self.noFavoriteView.isHidden = true
 
 	case .favorite:
@@ -1732,7 +1780,9 @@ extension MainViewController: View {
   private func updateUserCryptoList(from cellInfos: [CryptoCellInfo]) {
 	// 전환 전에 예약된 목록 갱신은 새 거래소의 마지막 시세가 될 수 없다.
 	guard reactor.exchange == ExchangeSelectionStore.currentExchange,
-		  var userCryptoList = UserDataManager.userCryptoList, !userCryptoList.isEmpty else { return }
+		  let storedHoldings = UserDataManager.userCryptoList, !storedHoldings.isEmpty else { return }
+    // 시세 반영 전후의 보유 목록을 비교해 변경분이 있을 때만 저장한다.
+    var userCryptoList = storedHoldings
 
 	// pairID -> index 맵 (탐색 O(1))
 	// 거래소가 다르면 같은 marketName(예: "ETH/KRW")이 공존하므로 거래소를 포함한 pairID를 키로 쓴다.
@@ -1767,8 +1817,9 @@ extension MainViewController: View {
 	  userCryptoList[idx].updateSettlementPriceSnapshot(currentPrice: currentPrice)
 	}
 
-	// 최종적으로 1회 저장 (반복문 안에서 저장 연산 X)
-	UserDataManager.userCryptoList = userCryptoList
+	if userCryptoList != storedHoldings {
+	  UserDataManager.userCryptoList = userCryptoList
+	}
 	self.updatePortfolioSummary(cryptos: userCryptoList)
   }
   
@@ -1788,9 +1839,14 @@ extension MainViewController: UITableViewDelegate {
     refreshDisplayedList()
   }
 
+  func displayedCrypto(at indexPath: IndexPath) -> CryptoCellInfo? {
+    guard let row = dataSource?.itemIdentifier(for: indexPath) else { return nil }
+    return displayedQuotes[row]
+  }
+
   func tableView(_ tableView: UITableView, didSelectRowAt indexPath: IndexPath) {
     // 검색·정렬 갱신이 예약돼 있어도 사용자가 실제로 누른 종목을 연다.
-    guard let selectedCrypto = dataSource?.itemIdentifier(for: indexPath) else { return }
+    guard let selectedCrypto = displayedCrypto(at: indexPath) else { return }
 	guard !selectedCrypto.isUpcomingListing else {
 	  self.show(
 		alertType: .onlyConfirm,

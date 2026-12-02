@@ -21,26 +21,6 @@ enum TradeTimestampFormatter {
   }
 }
 
-struct LegacyModel: Codable {
-  let staticData: LegacyStatic
-  let dynamicData: LegacyDynamic
-}
-
-struct LegacyStatic: Codable {
-  let marketName: String
-  let cryptoName: String?
-  let holdingQuantity: Double
-  let averageBuyPrice: Double
-  let buyAmount: Double
-}
-
-struct LegacyDynamic: Codable {
-  let marketName: String
-  let profitRate: Double
-  let evaluationProfitLoss: Double
-  let evaluationPrice: Double
-}
-
 struct CryptoTransactionDataModel: Codable, Equatable, Hashable {
   // 정산 당시 평가값이 어떤 시세와 보유 상태에서 만들어졌는지 보존한다.
   struct SettlementPriceSnapshot: Codable, Equatable, Hashable {
@@ -85,7 +65,7 @@ struct CryptoTransactionDataModel: Codable, Equatable, Hashable {
 
   init(from decoder: Decoder) throws {
     let container = try decoder.container(keyedBy: CodingKeys.self)
-    self.identifier = try container.decodeIfPresent(UUID.self, forKey: .identifier) ?? UUID()
+    self.identifier = container.contains(.identifier) ? try container.decode(UUID.self, forKey: .identifier) : UUID()
     self.staticData = try container.decode(CryptoTransactionStaticData.self, forKey: .staticData)
     self.dynamicData = try container.decode(CryptoTransactionDynamicData.self, forKey: .dynamicData)
   }
@@ -191,7 +171,7 @@ struct CryptoTransactionDataModel: Codable, Equatable, Hashable {
 
 	init(from decoder: Decoder) throws {
 	  let container = try decoder.container(keyedBy: CodingKeys.self)
-	  self.identifier = try container.decodeIfPresent(UUID.self, forKey: .identifier) ?? UUID()
+	  self.identifier = container.contains(.identifier) ? try container.decode(UUID.self, forKey: .identifier) : UUID()
 	  self.exchange = try container.decodeIfPresent(Exchange.self, forKey: .exchange) ?? .upbit
 	  self.marketName = try container.decode(String.self, forKey: .marketName)
 	  self.profitRate = try container.decode(Double.self, forKey: .profitRate)

@@ -95,8 +95,8 @@ final class InvestmentSummaryView: UIView {
     applyThemeColors()
   }
 
-  func updateCount(_ count: Int) {
-    countLabel.text = String(count)
+  func updateCount(_ count: Int?) {
+    countLabel.text = count.map { String($0) } ?? "-"
   }
 
   func applyThemeColors() {

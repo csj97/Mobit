@@ -84,6 +84,20 @@ class UserDataManager: NSObject {
     var adRewardClaims: [AdRewardClaim]?
   }
 
+  private struct StoredHolding: Decodable {
+    // 거래소와 원가는 기존 보유 모델의 호환 디코더로 읽는다.
+    let holding: CryptoTransactionDataModel
+    // 저장된 보유 건에 identifier 키가 없어서 새 UUID를 발급했는지 나타낸다.
+    let needsIdentifier: Bool
+
+    init(from decoder: Decoder) throws {
+      holding = try CryptoTransactionDataModel(from: decoder)
+      // 구버전의 누락과 잘못 저장된 UUID는 서로 다르게 처리한다.
+      let fields = try decoder.container(keyedBy: CryptoTransactionDataModel.CodingKeys.self)
+      needsIdentifier = !fields.contains(.identifier)
+    }
+  }
+
   private struct SpotCashState: Codable {
     let schemaVersion: Int
     let informationByExchange: [String: MobitUserInformation]
@@ -378,13 +392,13 @@ class UserDataManager: NSObject {
   static func holdingAlertSnapshots() throws -> [HoldingAlertSnapshot] {
     try synchronized {
       guard let holdings = userCryptoList, let trades = userTransactionList else { throw InvestmentStateError.invalidStoredData }
-      // 구버전 보유 건을 디코딩하며 만든 UUID를 다음 실행과 매도 때도 동일하게 사용한다.
-      if let raw = UserDefaults.standard.data(forKey: Keys.userCryptoList),
-         let rows = try JSONSerialization.jsonObject(with: raw) as? [[String: Any]],
-         rows.contains(where: { $0["identifier"] == nil }) {
-        UserDefaults.standard.set(try JSONEncoder().encode(holdings), forKey: Keys.userCryptoList)
-      }
       return HoldingAlertSnapshot.spot(holdings, trades: trades)
+    }
+  }
+
+  static func publishCurrentHoldings() {
+    DispatchQueue.main.async {
+      userCryptoListSubject.onNext(userCryptoList)
     }
   }
 
@@ -511,32 +525,20 @@ class UserDataManager: NSObject {
 	  synchronized {
         if let stagedInvestmentState { return stagedInvestmentState.cryptoList }
         guard recoverPendingInvestmentStateIfNeeded() else { return nil }
-	    let defaults = UserDefaults.standard
-	  guard defaults.object(forKey: Keys.userCryptoList) != nil else { return [] }
-      guard let data = defaults.data(forKey: Keys.userCryptoList) else { return nil }
-	  
-	  do {
-		let decodedData = try JSONDecoder().decode([CryptoTransactionDataModel].self, from: data)
-		return decodedData
-	  } catch {
-		// Decoding 실패
-		// Legacy -> Migrate
-		if let legacy = try? JSONDecoder().decode([LegacyModel].self, from: data) {
-		  let migrated = UserDataMigration.migrateUserCryptoList(from: legacy)
-		  
-		  // migration 데이터 저장 **성공시에만 덮어쓰기
-		  if let migratedDataEncode = try? JSONEncoder().encode(migrated) {
-			defaults.set(migratedDataEncode, forKey: Keys.userCryptoList)
-		  }
-		  
-		  return migrated
-		} else {
-		  // 최신 모델 디코딩 실패 + 레거시 마이그레이션 실패
-		  // 빈 배열로 덮어쓰지 않고, nil로 반환해서 호출 측에서 처리하도록
-		  return nil
-		}
-	  }
-	  }
+        // 보유 목록의 저장 키가 없으면 빈 목록을 반환한다.
+        let defaults = UserDefaults.standard
+        guard defaults.object(forKey: Keys.userCryptoList) != nil else { return [] }
+        // 보유 건 하나라도 읽지 못하면 저장된 거래소와 원가를 보존하기 위해 원본을 그대로 둔다.
+        guard let data = defaults.data(forKey: Keys.userCryptoList) else { return nil }
+        guard let records = try? JSONDecoder().decode([StoredHolding].self, from: data) else { return nil }
+        // 전체 목록을 읽었고 새로 발급한 보유 건 UUID가 있으면 목록을 다시 저장한다.
+        let holdings = records.map(\.holding)
+        if records.contains(where: \.needsIdentifier) {
+          guard let encoded = try? JSONEncoder().encode(holdings) else { return nil }
+          defaults.set(encoded, forKey: Keys.userCryptoList)
+        }
+        return holdings
+      }
 	}
 	set {
 	  synchronized {
@@ -548,9 +550,7 @@ class UserDataManager: NSObject {
 	    let defaults = UserDefaults.standard
         guard let encodedData = try? JSONEncoder().encode(newValue) else { return }
         defaults.set(encodedData, forKey: Keys.userCryptoList)
-        DispatchQueue.main.async {
-          userCryptoListSubject.onNext(userCryptoList)
-        }
+        publishCurrentHoldings()
       }
 	}
   }

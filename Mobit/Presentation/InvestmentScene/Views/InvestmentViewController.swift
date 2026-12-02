@@ -256,6 +256,14 @@ class InvestmentViewController: MobitBaseViewController {
   }
   
   func updateTotalDatas(cryptos: [CryptoTransactionDataModel]) {
+    guard reactor.currentState.cryptos != nil else {
+      for label in [self.totalUserBalance, self.totalEvaluationAmount, self.totalProfitRate, self.totalEvalProfitLoss, self.totalBuyPrice] {
+        label?.text = Self.unavailableText
+      }
+      availableUserBalance.text = UserDataManager.userInformation?.userAvailableBalance.formatTradingValue() ?? Self.unavailableText
+      summaryHeaderView.updateLayout(in: transactionTableview)
+      return
+    }
 	guard let availableUserBalance = UserDataManager.userInformation?.userAvailableBalance else { return }
 
 	// BTC 마켓 보유분은 BTC 단위로 기록되므로 합산 전에 원화로 환산한다.
@@ -420,7 +428,7 @@ class InvestmentViewController: MobitBaseViewController {
   private func showSupportedMarketsRetryIfNeeded() {
     guard reactor.currentState.supportedMarketsFailed,
           reactor.exchange == ExchangeSelectionStore.currentExchange,
-          reactor.currentState.cryptos.contains(where: { $0.staticData.exchange == reactor.exchange }),
+          reactor.currentState.cryptos?.contains(where: { $0.staticData.exchange == reactor.exchange }) == true,
           viewIfLoaded?.window != nil, presentedViewController == nil else { return }
     show(
       alertType: .canCancel,
@@ -479,8 +487,11 @@ class InvestmentViewController: MobitBaseViewController {
   }
 
   private func applyHoldings(_ holdings: [CryptoTransactionDataModel]) {
-	summaryHeaderView.updateCount(holdings.count)
-	guard holdings.count != 0 else {
+    // 보유 목록을 읽지 못하면 건수에 ‘-’를 표시하고 저장 오류를 안내한다.
+    let canReadHoldings = reactor.currentState.cryptos != nil
+    summaryHeaderView.updateCount(canReadHoldings ? holdings.count : nil)
+    emptyLabel.text = FuturesText.text(canReadHoldings ? "trade_no_coins" : "futures_storage_error")
+	guard !holdings.isEmpty && canReadHoldings else {
 	  self.noResultView.isHidden = false
       self.displayedUserHeldCryptos = []
       self.applySnapshot(cryptoTransacDataModel: [])
@@ -606,6 +617,12 @@ extension InvestmentViewController: View {
 	  .subscribe(onNext: { [weak self] updatedUserHeldCryptos in
 		guard let self else { return }
 
+        guard let updatedUserHeldCryptos else {
+          self.pendingUserHeldCryptos = nil
+          self.applyHoldings([])
+          return
+        }
+
 		// 스크롤 중에는 갱신을 미뤄 두고, 잠금 해제 시 마지막 값만 반영한다.
 		guard !self.isScrolling else {
 		  self.pendingUserHeldCryptos = updatedUserHeldCryptos
@@ -628,7 +645,7 @@ extension InvestmentViewController: View {
 	  .disposed(by: self.disposeBag)
 
     reactor.state.map { [exchange = reactor.exchange] state in
-      state.supportedMarketsFailed && state.cryptos.contains { $0.staticData.exchange == exchange }
+      state.supportedMarketsFailed && state.cryptos?.contains(where: { $0.staticData.exchange == exchange }) == true
     }
       .distinctUntilChanged()
       .filter { $0 }

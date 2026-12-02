@@ -157,7 +157,7 @@ extension MainReactor {
 	var sortBy: CryptoSortType = .normal
 	var selectedTab: SelectedTab = .krw
 	var preSelectedTab: SelectedTab = .krw
-	var userCryptos: [CryptoTransactionDataModel] = []
+	var userCryptos: [CryptoTransactionDataModel]? = []
     var isLoading: Bool = false
     var errorMessage: String?
 	// 설명 시트의 요청 진행 여부와 최근 성공 값을 함께 관리한다.
@@ -240,7 +240,7 @@ extension MainReactor {
 	  newState.preSelectedTab = currentState.selectedTab
 	  newState.selectedTab = tab
 	case .setUserCrypto(let userCryptos):
-	  newState.userCryptos = userCryptos ?? []
+	  newState.userCryptos = userCryptos
     case .setLoading(let isLoading):
       newState.isLoading = isLoading
     case .setErrorMessage(let message):

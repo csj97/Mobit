@@ -55,7 +55,7 @@ extension InvestReactor {
   }
 
   struct InvestReactorState {
-	var cryptos: [CryptoTransactionDataModel] = []
+	var cryptos: [CryptoTransactionDataModel]? = []
 	var userAvailableBalance: Double = UserDataManager.userInformation?.userAvailableBalance ?? 0
 	var supportedMarketPairIDs: Set<ExchangePairID>?
     // 늦게 도착한 이전 거래소 목록을 무시할 요청 식별자다.
@@ -107,7 +107,7 @@ extension InvestReactor {
 	case .setUserCrypto(let cryptos):
 	  // 거래소별 보유자산 분리: 현재 선택 거래소 보유분만 노출한다.
 	  let currentExchange = ExchangeSelectionStore.currentExchange
-	  newState.cryptos = (cryptos ?? []).filter { $0.staticData.exchange == currentExchange }
+	  newState.cryptos = cryptos?.filter { $0.staticData.exchange == currentExchange }
 	case .setUserAvailableBalance(let userAvailableBalance):
 	  newState.userAvailableBalance = userAvailableBalance
     case let .beginSupportedMarketsRequest(requestID, exchange):
