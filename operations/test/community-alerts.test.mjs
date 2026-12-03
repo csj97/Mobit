@@ -30,6 +30,8 @@ test("개인 채팅으로 지정한 새 글만 전송하고 삭제된 글은 건
       assert.ok(payload.text.includes("💬".repeat(300) + "…"));
       assert.ok(payload.text.endsWith("https://csj97.github.io/Mobit/"));
       assert.match(payload.text, /새 글 1건/);
+      assert.match(payload.text, /1\. 💬/);
+      assert.deepEqual(payload.reply_markup.inline_keyboard, [[{ text: "1번 글에 답변하기", callback_data: "reply:" + ids[0] }]]);
       messages.push(payload);
       return Response.json({ ok: true });
     }
@@ -41,7 +43,8 @@ test("개인 채팅으로 지정한 새 글만 전송하고 삭제된 글은 건
   };
   assert.equal((await notifyCommunity(request("initialize"), env, send)).status, 200);
   assert.deepEqual(messages, []);
-  assert.equal((await notifyCommunity(request("poll"), env, send)).status, 200);
+  const interactive = new Map(env).set("MOBIT_TELEGRAM_WEBHOOK_SECRET", "fixture");
+  assert.equal((await notifyCommunity(request("poll"), interactive, send)).status, 200);
   assert.equal(messages.length, 1);
   assert.deepEqual(finished, [run]);
 });

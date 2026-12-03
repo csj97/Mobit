@@ -1,5 +1,7 @@
 import { usageReport } from "./usage.mjs";
 
+import { registerWebhook, replyButtons } from "./telegram.mjs";
+
 const board = "https://csj97.github.io/Mobit/";
 
 export async function notifyCommunity(request, env, send = fetch) {
@@ -7,7 +9,7 @@ export async function notifyCommunity(request, env, send = fetch) {
   const secret = env.get("MOBIT_COMMUNITY_CRON_TOKEN");
   if (!secret || request.headers.get("Authorization") !== "Bearer " + secret) return new Response(null, { status: 401 });
   const mode = (await request.json().catch(() => null))?.mode;
-  if (!["initialize", "poll", "test", "usage", "usage-preview", "usage-now"].includes(mode)) return new Response(null, { status: 400 });
+  if (!["initialize", "poll", "test", "usage", "usage-preview", "usage-now", "register-webhook"].includes(mode)) return new Response(null, { status: 400 });
 
   let stage = "configuration";
   try {
@@ -16,16 +18,21 @@ export async function notifyCommunity(request, env, send = fetch) {
     const chat = env.get("MOBIT_TELEGRAM_CHAT_ID");
     const key = env.get("SUPABASE_SERVICE_ROLE_KEY");
     if (!token || !/^[1-9]\d*$/.test(chat ?? "")) throw new Error();
+    if (mode === "register-webhook") {
+      stage = "webhook";
+      await registerWebhook(env, send);
+      return Response.json({ mode });
+    }
     async function call(url, options, timeout = 7000) {
       const response = await send(url, { ...options, redirect: "error", signal: AbortSignal.timeout(timeout) });
       if (!response.ok) throw Object.assign(new Error(), { upstreamStatus: response.status });
       return response;
     }
-    async function sendTelegram(text) {
+    async function sendTelegram(text, replyMarkup = undefined) {
       stage = "telegram";
       const result = await (await call("https://api.telegram.org/bot" + token + "/sendMessage", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chat, text, link_preview_options: { is_disabled: true } }),
+        body: JSON.stringify({ chat_id: chat, text, reply_markup: replyMarkup, link_preview_options: { is_disabled: true } }),
       })).json();
       if (result.ok !== true) throw new Error();
       return result.result;
@@ -67,22 +74,27 @@ export async function notifyCommunity(request, env, send = fetch) {
       return (await call(url)).json();
     }));
     // 목록 조회 후 삭제된 글이나 빈 글은 미리보기와 보고 건수에서 제외한다.
-    const previews = contents.filter(content => typeof content === "string" && content.trim()).map(content => {
+    const posts = contents.flatMap((content, index) => {
+      if (typeof content !== "string" || !content.trim()) return [];
       const letters = Array.from(content.trim());
-      return "• " + letters.slice(0, 300).join("") + (letters.length > 300 ? "…" : "");
+      return [{ id: idsToRead[index], preview: letters.slice(0, 300).join("") + (letters.length > 300 ? "…" : "") }];
     });
-    const count = total - contents.length + previews.length;
+    const count = total - contents.length + posts.length;
     if (count > 0) {
-      const lines = [`모의비트 커뮤니티에 새 글 ${count}건이 올라왔어요.`, ...previews];
-      if (count > previews.length) lines.push(`외 ${count - previews.length}건은 게시판에서 확인하세요.`);
+      const interactive = Boolean(env.get("MOBIT_TELEGRAM_WEBHOOK_SECRET"));
+      const lines = [`모의비트 커뮤니티에 새 글 ${count}건이 올라왔어요.`];
+      posts.forEach(({ preview }, index) => lines.push((interactive ? `${index + 1}. ` : "• ") + preview));
+      const earlier = count > posts.length && idsToRead.at(-1);
+      if (earlier) lines.push(`외 ${count - posts.length}건은 ${interactive ? "‘이전 글 보기’에서" : "게시판에서"} 확인하세요.`);
       lines.push(board);
-      await sendTelegram(lines.join("\n\n"));
+      await sendTelegram(lines.join("\n\n"), interactive ? replyButtons(posts, earlier) : undefined);
     }
     await rpc("mobit_finish_community_digest", { p_run: run });
     return Response.json({ mode, delivered: count });
   } catch (error) {
     // 텔레그램 요청 URL에는 토큰이 포함되므로 원본 예외를 기록하지 않는다.
     const details = { stage };
+    if (mode === "register-webhook" && error?.message === "other-webhook") details.reason = "other-webhook";
     if (mode === "usage-preview" || mode === "usage-now") {
       if (Number.isInteger(error?.upstreamStatus)) details.upstream_status = error.upstreamStatus;
       if (["missing-log-token", "logs-query", "logs-response"].includes(error?.reason)) details.reason = error.reason;

@@ -43,12 +43,22 @@ def private_chat(updates, code):
     return None
 
 
-def connect_bot():
+def connect_bot(endpoint):
     token = getpass.getpass("BotFather 봇 토큰 (숨김 입력): ").strip()
     if not re.fullmatch(r"[0-9]+:[A-Za-z0-9_-]+", token):
         raise ValueError("BotFather가 발급한 봇 토큰 형식을 확인하세요.")
     bot = telegram(token, "getMe")["username"]
-    if telegram(token, "getWebhookInfo").get("url"):
+    hooked = telegram(token, "getWebhookInfo").get("url")
+    if hooked == endpoint + "/telegram":
+        chat = input("연결할 텔레그램 개인 채팅의 숫자 ID: ").strip()
+        if not re.fullmatch(r"[1-9][0-9]*", chat) or telegram(token, "getChat", {"chat_id": chat}).get("type") != "private":
+            raise ValueError("봇과 대화를 시작한 개인 채팅 ID를 입력하세요.")
+        code = secrets.token_urlsafe(12)
+        telegram(token, "sendMessage", {"chat_id": chat, "text": "모의비트 관리자 재연결 확인 코드 " + code})
+        if not secrets.compare_digest(input("해당 개인 채팅에 도착한 코드: ").strip(), code):
+            raise ValueError("코드가 일치하지 않아 수신처를 변경하지 않았습니다.")
+        return token, chat
+    if hooked:
         raise RuntimeError("이 봇은 다른 웹훅을 사용 중입니다. 새로 만든 커뮤니티 알림 봇의 토큰을 입력하세요.")
     code = secrets.token_urlsafe(16)
     print(f"본인 텔레그램에서 이 링크를 열고 시작(Start)을 누르세요.\nhttps://t.me/{bot}?start={code}")
@@ -62,18 +72,21 @@ def connect_bot():
     raise RuntimeError("이번 실행의 연결 코드가 담긴 개인 메시지를 찾지 못했습니다. 다시 실행하고 새 링크를 열어 주세요.")
 
 
-def initialize(endpoint, token):
-    request = Request(endpoint, data=b'{"mode":"initialize"}',
+def configure_endpoint(endpoint, token, mode):
+    request = Request(endpoint, data=json.dumps({"mode": mode}).encode(),
                       headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
     for attempt in range(4):
         try:
             with urlopen(request, timeout=30) as response:
-                if json.load(response) == {"mode": "initialize", "delivered": 0}:
+                expected = {"mode": mode, "delivered": 0} if mode == "initialize" else {"mode": mode}
+                if json.load(response) == expected:
                     return
-            raise RuntimeError("커뮤니티 기준점 초기화 응답을 확인할 수 없습니다.")
+            raise RuntimeError(f"{mode} 응답을 확인할 수 없습니다.")
         except HTTPError as error:
+            if mode == "register-webhook" and b'"other-webhook"' in error.read(1024):
+                raise RuntimeError("이 봇은 다른 서비스에 연결되어 있습니다. 기존 연결을 확인하거나 --reconnect로 다른 봇을 연결하세요.") from None
             if attempt == 3:
-                raise RuntimeError(f"커뮤니티 기준점 초기화 실패 (HTTP {error.code}). 함수 로그를 확인하세요.") from None
+                raise RuntimeError(f"{mode} 실패 (HTTP {error.code}). 함수 로그를 확인하세요.") from None
         time.sleep(3)
 
 
@@ -194,9 +207,11 @@ def deploy(ref, reconnect=False):
     zone = project.sql("select coalesce(nullif(current_setting('cron.timezone',true),''),'GMT') as zone")[0]["zone"]
     schedule = daily_schedule(zone)
     existing = project.sql("select jobid from cron.job where jobname=$1 and username=current_user", JOB)
-    settings = {"MOBIT_COMMUNITY_CRON_TOKEN": token}
+    endpoint = f"https://{ref}.supabase.co/functions/v1/{FUNCTION}"
+    settings = {"MOBIT_COMMUNITY_CRON_TOKEN": token,
+                "MOBIT_TELEGRAM_WEBHOOK_SECRET": project.cron_token("mobit_telegram_webhook_secret")}
     if not existing or reconnect:
-        bot, chat = connect_bot()
+        bot, chat = connect_bot(endpoint)
         settings.update(MOBIT_TELEGRAM_BOT_TOKEN=bot, MOBIT_TELEGRAM_CHAT_ID=chat)
     project.api("secrets", [{"name": name, "value": value} for name, value in settings.items()])
     if existing:
@@ -204,8 +219,9 @@ def deploy(ref, reconnect=False):
         project.sql("select cron.alter_job($1::bigint, schedule := $2::text)", existing[0]["jobid"], schedule)
     project.sql("do $setup$ begin\n" + (BASE / "community-alerts.sql").read_text() + "\nend $setup$;")
     project.deploy_function(FUNCTION)
-    endpoint = f"https://{ref}.supabase.co/functions/v1/{FUNCTION}"
-    initialize(endpoint, token)
+    configure_endpoint(endpoint, token, "initialize")
+    configure_endpoint(endpoint, token, "register-webhook")
+    print("텔레그램 커뮤니티 게시 웹훅 등록 확인 완료")
     state = register_job(project, JOB, schedule, f"select mobit_ops.enqueue_community_alerts('{endpoint}')")
     project.sql((BASE / "cron-history.sql").read_text())
     print(f"{JOB} 등록 완료 · 매일 오전 9시(한국 시간) · {state}")
