@@ -1072,7 +1072,7 @@ private extension MainViewController {
 	case .upbit:
 	  return "업비트"
 	case .bithumb:
-	  return "빗썸(Beta)"
+	  return "빗썸"
 	case .binance:
 	  return "Binance"
 	case .okx:

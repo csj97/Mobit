@@ -7,9 +7,9 @@ import UserNotifications
 final class HoldingAlertSync {
   // 앱 실행 중 하나의 순차 전송 작업만 유지한다.
   static let shared = HoldingAlertSync()
-  // 사용자가 개인 보유 건의 서버 감시를 직접 선택한 상태다.
+  // 저장된 선택이 없으면 다른 알림과 동일하게 기본으로 켠다.
   static var enabled: Bool {
-    get { UserDefaults.standard.bool(forKey: "holdingAlerts.enabled") }
+    get { UserDefaults.standard.object(forKey: "holdingAlerts.enabled") as? Bool ?? true }
     set { UserDefaults.standard.set(newValue, forKey: "holdingAlerts.enabled") }
   }
   // 등록 실패는 해제 요청이 성공한 뒤에도 사용자가 다시 선택할 때까지 안내한다.
@@ -189,7 +189,7 @@ final class HoldingAlertSync {
   }
 
   private func synchronize() async throws {
-    // 개인 알림을 켜 본 적이 없는 기기는 계정 생성이나 서버 접근을 하지 않는다.
+    // 기기별 전송 기록을 읽어 재설치와 기존 설치를 구분한다.
     let folder = try journalFolder()
     // 네트워크 요청 전 보호된 파일에 보유 건과 전송 순번을 보존한다.
     var file = folder.appendingPathComponent("holding-alert-sync.json")

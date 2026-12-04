@@ -320,12 +320,13 @@ final class MoreScreenTests: XCTestCase {
   @MainActor
   func testNotificationMenuAndIndependentDefaultPreferences() throws {
     // 테스트 후 기기별 사용자 설정을 복원한다.
-    let keys = PushCategory.allCases.map { "push.enabled." + $0.rawValue }
+    let keys = PushCategory.allCases.map { "push.enabled." + $0.rawValue } + ["holdingAlerts.enabled"]
     // 기존 선호를 보존한 채 최초 설치 상태를 구성한다.
     let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
     defer { for (key, value) in zip(keys, saved) { UserDefaults.standard.set(value, forKey: key) } }
     keys.forEach { UserDefaults.standard.removeObject(forKey: $0) }
     XCTAssertTrue(PushCategory.allCases.allSatisfy { $0.isEnabled })
+    XCTAssertTrue(HoldingAlertSync.enabled)
     PushCategory.priceAlert.isEnabled = false
     XCTAssertTrue(PushCategory.announcement.isEnabled)
     XCTAssertFalse(PushCategory.priceAlert.isEnabled)
@@ -347,8 +348,10 @@ final class MoreScreenTests: XCTestCase {
     let error = try XCTUnwrap(find(dialog.view, "pushSettings.error") as? UILabel)
     let price = try XCTUnwrap(find(dialog.view, PushCategory.priceAlert.rawValue) as? UISwitch)
     let notice = try XCTUnwrap(find(dialog.view, PushCategory.announcement.rawValue) as? UISwitch)
-    XCTAssertNotNil(find(dialog.view, "holdingAlerts") as? UISwitch)
+    // OS 권한과 저장된 개별 선택이 실제 스위치에도 반영되는지 확인한다.
+    let holding = try XCTUnwrap(find(dialog.view, "holdingAlerts") as? UISwitch)
     dialog.render(permission: .authorized, holdingFailure: nil, topicFailures: [:], changingTopics: [])
+    XCTAssertTrue(holding.isOn)
     XCTAssertTrue(error.isHidden)
     dialog.view.layoutIfNeeded()
     // 콘텐츠가 보이는 카드 크기와 작은 화면의 좌우 여백을 확인한다.
@@ -377,7 +380,10 @@ final class MoreScreenTests: XCTestCase {
     dialog.render(permission: .denied, holdingFailure: nil, topicFailures: [:], changingTopics: [])
     XCTAssertEqual(error.text, FuturesText.text("push_settings_permission"))
     XCTAssertFalse(notice.isEnabled)
+    XCTAssertFalse(holding.isOn)
+    HoldingAlertSync.enabled = false
     dialog.render(permission: .authorized, holdingFailure: nil, topicFailures: [:], changingTopics: [])
+    XCTAssertFalse(holding.isOn)
     XCTAssertTrue(error.isHidden)
     XCTAssertTrue(notice.isOn)
   }
