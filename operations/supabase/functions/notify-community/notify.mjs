@@ -32,7 +32,9 @@ export async function notifyCommunity(request, env, send = fetch) {
       stage = "telegram";
       const result = await (await call("https://api.telegram.org/bot" + token + "/sendMessage", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ chat_id: chat, text, reply_markup: replyMarkup, link_preview_options: { is_disabled: true } }),
+        body: JSON.stringify({ chat_id: chat, text, reply_markup: replyMarkup,
+          parse_mode: mode === "usage" || mode === "usage-now" ? "HTML" : undefined,
+          link_preview_options: { is_disabled: true } }),
       })).json();
       if (result.ok !== true) throw new Error();
       return result.result;

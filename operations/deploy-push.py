@@ -59,7 +59,7 @@ def deploy(ref, path):
     project.sql("do $setup$ begin\n" + (BASE / "push-cron.sql").read_text() + "\nend $setup$;")
     project.sql((BASE / "push-schedule.sql").read_text().replace("__PROJECT_REF__", project.ref))
     project.sql("do $setup$ begin\n" + (BASE / "price-alerts.sql").read_text() + "\nend $setup$;")
-    holding_setup = "\n".join((BASE / name).read_text() for name in ("holding-alerts.sql", "holding-cron.sql"))
+    holding_setup = "\n".join((BASE / name).read_text() for name in ("holding-alerts.sql", "holding-cleanup.sql", "holding-cron.sql"))
     project.sql("do $setup$ begin\n" + holding_setup + "\nend $setup$;")
     project.sql((BASE / "holding-cleanup-schedule.sql").read_text())
     holding_cleanup = project.sql("select active from cron.job where jobname='mobit-cleanup-closed-holdings' and username=current_user")
