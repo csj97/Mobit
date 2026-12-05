@@ -73,6 +73,27 @@ struct BithumbTickerDTO: Decodable {
 }
 
 extension BithumbTickerDTO {
+  static func verifiedTradeTimestamp(_ timestamp: Int64, tradeDate: String?, tradeTime: String?) -> Int64? {
+    guard let tradeDate, tradeDate.utf8.count == 8, let tradeTime, tradeTime.utf8.count == 6 else { return nil }
+    // UTC 체결 일시와 정확히 9시간 차이 나는 초만 보정하고 밀리초는 보존한다.
+    let formatter = DateFormatter()
+    formatter.locale = Locale(identifier: "en_US_POSIX")
+    formatter.timeZone = TimeZone(secondsFromGMT: 0)
+    formatter.dateFormat = "yyyyMMddHHmmss"
+    formatter.isLenient = false
+    // API 일시가 올바른 날짜인지 변환 전후 문자열로 검증한다.
+    let utcText = tradeDate + tradeTime
+    guard let date = formatter.date(from: utcText), formatter.string(from: date) == utcText,
+          date.timeIntervalSince1970 > 0 else { return nil }
+    // 날짜 필드는 초 단위여서 원본의 밀리초 부분은 그대로 둔다.
+    let utcSeconds = Int64(date.timeIntervalSince1970)
+    if timestamp / 1000 == utcSeconds { return timestamp }
+    // UTC 문자열과 정확히 일치하는 KST 차이만 보정한다.
+    let offsetInSeconds: Int64 = 9 * 60 * 60
+    guard timestamp / 1000 == utcSeconds + offsetInSeconds else { return nil }
+    return timestamp - offsetInSeconds * 1000
+  }
+
   func toDomain() -> CryptoTicker {
     .init(
       market: market,

@@ -24,6 +24,8 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   
   // 권한·설정·토큰 변경이 겹치면 순서대로 최신 설정을 반영한다.
   private var topicUpdate: Task<Void, Never>?
+  // 자동 동기화 실패는 사용자 선택을 유지하며 포그라운드에서 재시도한다.
+  private var topicRetry: Task<Void, Never>?
   // 같은 토큰으로 이미 완료한 구독은 앱 실행 중 반복하지 않는다.
   private var subscribedTokens: [PushCategory: String] = [:]
 
@@ -160,13 +162,15 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
       try? await Task.sleep(nanoseconds: 15_000_000_000)
       guard topicAttempts[category] == attempt else { return }
       topicAttempts[category] = nil
-      recordTopicFailure(category, enabling: enabled)
+      recordTopicFailure(category, enabling: enabled, userInitiated: true)
       if !enabled && category.hasRequestedSubscription { updateTopics(for: category) }
       NotificationCenter.default.post(name: .pushSettingsChanged, object: nil)
     }
   }
 
   func updatePushSubscriptions() {
+    topicRetry?.cancel()
+    topicRetry = nil
     HoldingAlertSync.shared.request(immediate: true)
     updateTopics()
   }
@@ -210,21 +214,36 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
         } catch {
           Log.warning("푸시 구독 상태 갱신 실패: \((error as NSError).code)", tag: "Push")
           guard topicAttempts[category] == attempt else { continue }
-          recordTopicFailure(category, enabling: category.isEnabled && (subscribe || attempt != nil))
+          recordTopicFailure(
+            category,
+            enabling: category.isEnabled && (subscribe || attempt != nil),
+            userInitiated: attempt != nil
+          )
         }
       }
     }
   }
 
-  private func recordTopicFailure(_ category: PushCategory, enabling: Bool) {
-    if enabling {
+  func recordTopicFailure(_ category: PushCategory, enabling: Bool, userInitiated: Bool) {
+    if enabling && userInitiated {
       category.isEnabled = false
       subscribedTokens[category] = nil
       topicFailures[category] = .enable
       // Firebase에 이미 전달된 구독도 연결이 돌아오면 해제한다.
       if category.hasRequestedSubscription { updateTopics(for: category) }
-    } else if topicFailures[category] != .enable {
+    } else if !enabling && topicFailures[category] != .enable {
       topicFailures[category] = .disable
+    }
+    if !userInitiated || !enabling { scheduleTopicRetry() }
+  }
+
+  private func scheduleTopicRetry() {
+    guard topicRetry == nil else { return }
+    topicRetry = Task { @MainActor [weak self] in
+      try? await Task.sleep(nanoseconds: 60_000_000_000)
+      guard !Task.isCancelled, let self else { return }
+      self.topicRetry = nil
+      if UIApplication.shared.applicationState == .active { self.updateTopics() }
     }
   }
 

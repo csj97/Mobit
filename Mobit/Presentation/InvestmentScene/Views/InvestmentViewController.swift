@@ -279,33 +279,29 @@ class InvestmentViewController: MobitBaseViewController {
 	  cryptos: cryptos,
 	  btcKRWPrice: btcKRWPrice
 	)
-	// 수익률
-	let totalProfitRate: Double
-	if let totalProfitLoss, let totalUserBalance {
-	  // 수익률 표시 정책은 유지하되 합계의 나눗셈까지 십진수로 계산한다.
-	  let rate = totalUserBalance == 0 ? Decimal(0) : totalProfitLoss / totalUserBalance * 100
-	  totalProfitRate = PortfolioCalculator.double(rate)
-	} else {
-	  totalProfitRate = 0
-	}
-
 	// 총 매수
 	let totalBuyPrice = PortfolioCalculator.totalBuyAmountDecimal(
 	  cryptos: cryptos,
 	  btcKRWPrice: btcKRWPrice
 	)
+	// 수익률
+	let totalProfitRate = PortfolioCalculator.totalProfitRate(
+	  totalProfitLoss: totalProfitLoss,
+	  totalBuyAmount: totalBuyPrice
+	)
 
 	// 요약의 단위는 별도 제목에서 한 번만 표시한다.
 	let availableUserBalanceString: String = availableUserBalance == 0 ? "0" : availableUserBalance.formatTradingValue()
 	// 기존 수익률 자릿수는 유지하고 이익의 양수 부호만 보강한다.
-	let totalProfitRateString: String = (totalProfitRate > 0 ? "+" : "")
-	  + (totalProfitRate == 0 ? "0" : totalProfitRate.formatSignificantDigits(digits: 4))
+	let totalProfitRateString = totalProfitRate.map { rate in
+	  (rate > 0 ? "+" : "") + rate.formatSignificantDigits(digits: 4) + "%"
+	}
 
 	self.availableUserBalance.text = availableUserBalanceString
 	self.totalUserBalance.text = Self.krwText(totalUserBalance)
 	self.totalEvaluationAmount.text = Self.krwText(PortfolioCalculator.totalEvaluationPriceDecimal(cryptos: cryptos, btcKRWPrice: btcKRWPrice))
-	self.totalProfitRate.text = (totalUserBalance == nil || totalProfitLoss == nil) ? Self.unavailableText : totalProfitRateString + "%"
-	self.totalProfitRate.textColor = MarketColorPalette.color(forSignedValue: totalProfitRate)
+	self.totalProfitRate.text = totalProfitRateString ?? Self.unavailableText
+	self.totalProfitRate.textColor = MarketColorPalette.color(forSignedValue: totalProfitRate ?? 0)
 	self.totalEvalProfitLoss.text = totalProfitLoss.map { ($0 > 0 ? "+" : "") + Self.krwText($0) } ?? Self.unavailableText
 	self.totalEvalProfitLoss.textColor = MarketColorPalette.color(forSignedValue: totalProfitLoss.map { $0 > 0 ? 1 : ($0 < 0 ? -1 : 0) } ?? 0)
 	self.totalBuyPrice.text = Self.krwText(totalBuyPrice)

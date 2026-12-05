@@ -29,6 +29,7 @@ class MainReactor: Reactor {
   private var isBTCKRWRefreshInFlight = false
   private var nextBTCKRWRefreshAllowedAt = Date.distantPast
   private var isSocketMonitoringEnabled = false
+  // 같은 확인 요청의 시세 조회가 끝날 때까지 중복 입력을 막는다.
   private var isLegacySettlementInFlight = false
   
   // ReactorKit 외부에서 mutation을 주입하려면 이게 필요
@@ -128,7 +129,7 @@ extension MainReactor {
   enum LegacyBTCSettlementState: Equatable {
     case idle
     case loading
-    case completed
+    case completed(remainingHoldingCount: Int)
     case failed(message: String)
   }
   
@@ -259,20 +260,28 @@ extension MainReactor {
     guard !isLegacySettlementInFlight else { return .empty() }
     guard let holdings = UserDataManager.legacyBTCMarketHoldings() else {
       return .just(.setLegacyBTCSettlementState(
-        .failed(message: "저장된 투자내역을 읽을 수 없습니다. 잠시 후 다시 시도해 주세요.")
+        .failed(message: FuturesText.text("legacy_btc_settlement_failed"))
       ))
     }
     guard !holdings.isEmpty else { return .empty() }
 
     isLegacySettlementInFlight = true
-    let settlement = Observable.deferred {
-      Observable.just(try UserDataManager.settleLegacyBTCMarketHoldings())
-    }
-      .map { _ in MainMutation.setLegacyBTCSettlementState(.completed) }
+    // 보유 원장에 실제 반영한 뒤 남은 건수만 화면에 전달한다.
+    let settlement = mainUseCase.fetchLegacyBTCSettlementQuotes(holdings: holdings)
+      .observe(on: MainScheduler.instance)
+      .map { quotes in
+        try UserDataManager.settleLegacyBTCMarketHoldings(
+          expectedHoldings: holdings,
+          quotes: quotes
+        )
+      }
+      .map { result in
+        MainMutation.setLegacyBTCSettlementState(.completed(remainingHoldingCount: result.remainingHoldingCount))
+      }
       .catch { error in
         Log.error("Legacy BTC settlement failed: \(error.localizedDescription)")
         return .just(.setLegacyBTCSettlementState(
-          .failed(message: "저장된 평가금액을 확인하지 못해 기존 보유분을 정산하지 못했습니다.")
+          .failed(message: FuturesText.text("legacy_btc_settlement_failed"))
         ))
       }
 

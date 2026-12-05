@@ -111,6 +111,7 @@
 		C0D100052EF6000000000011 /* PortfolioCalculatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D100082EF6000000000011 /* PortfolioCalculatorTests.swift */; };
 		C0D100062EF6000000000011 /* MarketFormatTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D100092EF6000000000011 /* MarketFormatTests.swift */; };
 		C0D100072EF6000000000011 /* UserDataManagerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D1000A2EF6000000000011 /* UserDataManagerTests.swift */; };
+		C0D100072EF6000000000012 /* UpgradeDataTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D1000A2EF6000000000012 /* UpgradeDataTests.swift */; };
 		C0D1000B2EF6000000000011 /* SocketServiceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D1000C2EF6000000000011 /* SocketServiceTests.swift */; };
 		C0D1000D2EF6000000000011 /* TradeOrderValidator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D1000E2EF6000000000011 /* TradeOrderValidator.swift */; };
 		C0D1000F2EF6000000000011 /* TradeOrderValidatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0D100102EF6000000000011 /* TradeOrderValidatorTests.swift */; };
@@ -419,6 +420,7 @@
 		C0D100082EF6000000000011 /* PortfolioCalculatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PortfolioCalculatorTests.swift; sourceTree = "<group>"; };
 		C0D100092EF6000000000011 /* MarketFormatTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketFormatTests.swift; sourceTree = "<group>"; };
 		C0D1000A2EF6000000000011 /* UserDataManagerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UserDataManagerTests.swift; sourceTree = "<group>"; };
+		C0D1000A2EF6000000000012 /* UpgradeDataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpgradeDataTests.swift; sourceTree = "<group>"; };
 		C0D1000C2EF6000000000011 /* SocketServiceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SocketServiceTests.swift; sourceTree = "<group>"; };
 		C0D1000E2EF6000000000011 /* TradeOrderValidator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeOrderValidator.swift; sourceTree = "<group>"; };
 		C0D100102EF6000000000011 /* TradeOrderValidatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeOrderValidatorTests.swift; sourceTree = "<group>"; };
@@ -781,6 +783,7 @@
 				C0D100082EF6000000000011 /* PortfolioCalculatorTests.swift */,
 				C0D100092EF6000000000011 /* MarketFormatTests.swift */,
 				C0D1000A2EF6000000000011 /* UserDataManagerTests.swift */,
+				C0D1000A2EF6000000000012 /* UpgradeDataTests.swift */,
 				F09222000000000000000005 /* LocalFuturesAccountRepositoryTests.swift */,
 				619158489B6D4A7DABE428B6 /* FuturesAccountReactorTests.swift */,
 				C0D1000C2EF6000000000011 /* SocketServiceTests.swift */,
@@ -1918,6 +1921,7 @@
 				C0D100052EF6000000000011 /* PortfolioCalculatorTests.swift in Sources */,
 				C0D100062EF6000000000011 /* MarketFormatTests.swift in Sources */,
 				C0D100072EF6000000000011 /* UserDataManagerTests.swift in Sources */,
+				C0D100072EF6000000000012 /* UpgradeDataTests.swift in Sources */,
 				F09222000000000000000006 /* LocalFuturesAccountRepositoryTests.swift in Sources */,
 				A7E29788888F4EF094B2ABE5 /* FuturesAccountReactorTests.swift in Sources */,
 				F09223000000000000000008 /* FuturesPositionRepositoryTests.swift in Sources */,

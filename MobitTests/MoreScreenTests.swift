@@ -159,6 +159,123 @@ final class MoreScreenTests: XCTestCase {
   }
 
   @MainActor
+  func testExistingHoldingAlertRetriesWithoutChangingPreferenceOrRevision() async throws {
+    // 실제 알림 원장과 사용자 설정을 건드리지 않는 임시 저장소다.
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    // 테스트 종료 후 기존 사용자 선택을 복원한다.
+    let previous = HoldingAlertSync.enabled
+    defer {
+      HoldingAlertSync.enabled = previous
+      try? FileManager.default.removeItem(at: folder)
+    }
+    // 동기화 실패와 재전송을 확인할 신규 보유 건이다.
+    let holding = HoldingAlertSnapshot(
+      id: UUID(),
+      exchange: "upbit",
+      market: "KRW-BTC",
+      side: "spot",
+      average: "100",
+      units: nil,
+      cost: nil,
+      margin: nil,
+      effectiveAt: Date(),
+      fill: "100"
+    )
+    // 동기화가 읽을 보유 목록이다.
+    var holdings: [HoldingAlertSnapshot] = []
+    // 보유 목록 전송 시 통신 오류를 재현한다.
+    var offline = false
+    // 재전송한 RPC와 순번을 비교한다.
+    var calls: [(String, [String: Any])] = []
+    // 외부 네트워크 없이 실제 동기화 경로를 실행한다.
+    let sync = HoldingAlertSync(
+      journalFolder: { folder },
+      notificationPermission: { .authorized },
+      registeredToken: { "fixture-device" },
+      loadHoldings: { holdings },
+      retirePreviousInstallations: {},
+      sendRPC: { name, _, data in
+        // 전송한 순번과 토큰 제거 여부를 확인한다.
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        calls.append((name, body))
+        if offline { throw URLError(.notConnectedToInternet) }
+      }
+    )
+    sync.setEnabled(true)
+    await sync.syncTask?.value
+    calls.removeAll()
+    holdings = [holding]
+    offline = true
+    sync.request(immediate: true)
+    await sync.syncTask?.value
+    XCTAssertTrue(HoldingAlertSync.enabled)
+    XCTAssertNil(sync.failure)
+    XCTAssertEqual(calls.map(\.0), ["mobit_sync_holding"])
+    // 실패한 요청이 같은 순번으로 재전송되는지 확인한다.
+    let revision = try XCTUnwrap(calls.first?.1["p_revision"] as? Int64)
+
+    offline = false
+    sync.request(immediate: true)
+    await sync.syncTask?.value
+    XCTAssertEqual(calls.map(\.0), ["mobit_sync_holding", "mobit_sync_holding"])
+    XCTAssertEqual(calls.last?.1["p_revision"] as? Int64, revision)
+    sync.request(immediate: true)
+    await sync.syncTask?.value
+    XCTAssertEqual(calls.count, 2)
+  }
+
+  @MainActor
+  func testAutomaticTopicFailureDoesNotTurnOffUserPreference() {
+    // 자동 구독 실패를 재현할 알림 항목이다.
+    let category = PushCategory.priceAlert
+    // 선택값의 기본값 여부까지 복원한다.
+    let enabledKey = "push.enabled." + category.rawValue
+    // 기존 선택을 테스트 종료 후 되돌린다.
+    let previous = UserDefaults.standard.object(forKey: enabledKey)
+    defer {
+      // 기존 선택값이 있었던 경우에만 해당 값을 되돌린다.
+      if let previous { UserDefaults.standard.set(previous, forKey: enabledKey) }
+      else { UserDefaults.standard.removeObject(forKey: enabledKey) }
+    }
+    category.isEnabled = true
+    // 자동 구독 실패에 대한 처리만 격리한다.
+    let delegate = AppDelegate()
+    delegate.recordTopicFailure(category, enabling: true, userInitiated: false)
+    XCTAssertTrue(category.isEnabled)
+    XCTAssertNil(delegate.topicFailures[category])
+  }
+
+  @MainActor
+  func testUserRequestedTopicActivationFailureShowsErrorAndTurnsOff() {
+    // 수동 활성화 실패를 재현할 알림 항목이다.
+    let category = PushCategory.priceAlert
+    // 테스트 후 사용자 선택을 복원한다.
+    let enabledKey = "push.enabled." + category.rawValue
+    // 자동 구독 해제 요청이 외부 SDK에 전달되지 않도록 기록을 격리한다.
+    let subscriptionKey = "mobitPushPriceAlertSubscriptionRequested"
+    // 키가 없었던 상태도 그대로 복원한다.
+    let previousEnabled = UserDefaults.standard.object(forKey: enabledKey)
+    // 기존 구독 요청 기록을 복원한다.
+    let previousSubscription = UserDefaults.standard.object(forKey: subscriptionKey)
+    defer {
+      // 기존 선택값이 있었던 경우에만 해당 값을 되돌린다.
+      if let previousEnabled { UserDefaults.standard.set(previousEnabled, forKey: enabledKey) }
+      else { UserDefaults.standard.removeObject(forKey: enabledKey) }
+      // 이전 구독 요청 기록이 있었던 경우에만 해당 값을 되돌린다.
+      if let previousSubscription { UserDefaults.standard.set(previousSubscription, forKey: subscriptionKey) }
+      else { UserDefaults.standard.removeObject(forKey: subscriptionKey) }
+    }
+    category.isEnabled = true
+    category.hasRequestedSubscription = false
+    // 실패 처리에 사용자 요청으로 진입한다.
+    let delegate = AppDelegate()
+    delegate.recordTopicFailure(category, enabling: true, userInitiated: true)
+    XCTAssertFalse(category.isEnabled)
+    XCTAssertEqual(delegate.topicFailures[category], .enable)
+  }
+
+  @MainActor
   func testHoldingAlertReregistrationSyncsLatestLedgerBeforeToken() async throws {
     // 파일은 재실행 단계에서만 공유하고 테스트가 끝나면 정리한다.
     let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

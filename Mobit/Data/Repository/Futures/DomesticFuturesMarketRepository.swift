@@ -430,24 +430,10 @@ private struct DomesticTickerDTO: Decodable {
   let trade_timestamp: Int64?
 
   func calculateQuoteTimestamp(exchange: Exchange) -> Int64 {
-    guard exchange == .bithumb, let trade_date, let trade_time, let trade_timestamp else { return timestamp }
-    // UTC 문자열로 9시간 오프셋이 입증된 응답만 보정해 실제 미래 시세는 계속 거절한다.
-    let formatter = DateFormatter()
-    formatter.locale = Locale(identifier: "en_US_POSIX")
-    formatter.timeZone = TimeZone(secondsFromGMT: 0)
-    formatter.dateFormat = "yyyyMMddHHmmss"
-    formatter.isLenient = false
-    // API의 UTC 체결 일시를 손실 없이 검증할 문자열이다.
-    let tradeTime = trade_date + trade_time
-    guard let date = formatter.date(from: tradeTime), formatter.string(from: date) == tradeTime,
-      let utcTimestamp = try? FuturesHistoryCheckState.milliseconds(date)
-    else { return timestamp }
-    // 빗썸이 KST를 Unix timestamp로 인코딩한 경우에만 제거할 오프셋이다.
-    let offset: Int64 = 9 * 60 * 60 * 1000
-    guard trade_timestamp - trade_timestamp % 1000 == utcTimestamp + offset,
-      timestamp - timestamp % 1000 == utcTimestamp + offset
-    else { return timestamp }
-    return timestamp - offset
+    guard exchange == .bithumb, let trade_timestamp, timestamp / 1000 == trade_timestamp / 1000 else {
+      return timestamp
+    }
+    return BithumbTickerDTO.verifiedTradeTimestamp(timestamp, tradeDate: trade_date, tradeTime: trade_time) ?? timestamp
   }
 }
 private struct DomesticTradeDTO: Decodable {

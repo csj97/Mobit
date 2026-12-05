@@ -51,6 +51,28 @@ class MainUseCase: MainUseCaseProtocol {
   func fetchCryptoTicker(markets: [String]) -> Observable<CryptoTickerList> {
     return self.mainRepository.fetchCryptoTicker(markets: markets)
   }
+
+  // 정산 대상 거래소마다 최신 체결가를 조회한다.
+  func fetchLegacyBTCSettlementQuotes(
+    holdings: [CryptoTransactionDataModel]
+  ) -> Observable<[ExchangePairID: UserDataManager.LegacyBTCSettlementQuote]> {
+    // 같은 마켓의 보유 항목이 여러 개여도 한 번만 조회한다.
+    let pairs = Set(holdings.map { $0.staticData.exchangePairID })
+    return Observable.from(pairs)
+      .compactMap { [mainRepository] pair -> Observable<(ExchangePairID, UserDataManager.LegacyBTCSettlementQuote)>? in
+        guard let exchange = pair.exchange, exchange == .upbit || exchange == .bithumb,
+              let market = pair.rawMarketCode, market.hasPrefix("BTC-")
+        else { return nil }
+        return mainRepository.fetchLegacyBTCSettlementQuote(exchange: exchange, market: market)
+          .timeout(.seconds(20), scheduler: MainScheduler.instance)
+          .map { (pair, $0) }
+          .catch { _ in .empty() }
+      }
+      .merge(maxConcurrent: 3)
+      .toArray()
+      .map { Dictionary(uniqueKeysWithValues: $0) }
+      .asObservable()
+  }
   // CoinMarketCap에서 시장 공포·탐욕 지수를 조회한다.
   func fetchFearGreedIndex() -> Observable<FearGreedIndex> {
     return self.mainRepository.fetchFearGreedIndex()

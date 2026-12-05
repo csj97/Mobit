@@ -145,6 +145,132 @@ final class DomesticFuturesMarketRepositoryTests: XCTestCase {
     XCTAssertEqual(try value(invalid.markQuote(instrument(.bithumb))).timestamp, timestamp + offset)
   }
 
+  private func legacyHolding(_ market: String, exchange: Exchange) -> CryptoTransactionDataModel {
+    return CryptoTransactionDataModel(
+      staticData: .init(
+        exchange: exchange,
+        marketName: market,
+        cryptoName: nil,
+        holdingQuantity: 1,
+        averageBuyPrice: 1,
+        buyAmount: 1
+      ),
+      dynamicData: .init(
+        exchange: exchange,
+        marketName: market,
+        profitRate: 0,
+        evaluationProfitLoss: 0,
+        evaluationPrice: 1
+      )
+    )
+  }
+
+  private func settlementUseCase(
+    response: @escaping (Exchange, String) -> (Int, String)
+  ) -> MainUseCase {
+    // 요청에 실린 거래소와 마켓으로 응답을 선택해 실제 어댑터와 디코더를 거친다.
+    let provider = MoyaProvider<MultiTarget>(
+      endpointClosure: { target in
+        return Endpoint(
+          url: target.baseURL.absoluteString,
+          sampleResponseClosure: {
+            guard case let .requestParameters(parameters, _) = target.task,
+                  let market = parameters["markets"] as? String else { return .networkResponse(400, Data()) }
+            // 같은 마켓이라도 거래소마다 독립된 응답을 돌려준다.
+            let exchange: Exchange = target.target is BithumbMainNetworkService ? .bithumb : .upbit
+            // 성공·실패·비정상 본문 모두 HTTP 경로로 전달한다.
+            let (status, body) = response(exchange, market)
+            return .networkResponse(status, Data(body.utf8))
+          },
+          method: target.method,
+          task: target.task,
+          httpHeaderFields: target.headers
+        )
+      },
+      stubClosure: MoyaProvider.immediatelyStub
+    )
+    return MainUseCase(mainRepository: MainRepository(provider: provider))
+  }
+
+  func testLegacyBTCQuotesUseProvenBithumbTradeTimeAndKeepExchangesSeparate() throws {
+    // 자정 경계를 넘어가는 9시간 차이와 원래 밀리초를 함께 검증한다.
+    let tradeTime = base + 22 * 60 * 60 * 1000 + 123
+    // 체결 시각과 현재가 응답 생성 시각을 서로 다르게 내려준다.
+    let offset: Int64 = 9 * 60 * 60 * 1000
+    // 검증 가능한 UTC 체결 일시가 있는 두 거래소의 실제 형식이다.
+    let useCase = settlementUseCase { exchange, _ in
+      // 두 거래소 모두 9시간 차이 나는 원본을 보내도 빗썸만 보정해야 한다.
+      let row = """
+        {"market":"BTC-ETH","trade_price":\(exchange == .upbit ? 3 : 7),"change":"EVEN",
+        "trade_date":"\(self.text(tradeTime, format: "yyyyMMdd"))","trade_time":"\(self.text(tradeTime, format: "HHmmss"))",
+        "trade_timestamp":\(tradeTime + offset),"timestamp":\(tradeTime + offset + 60_000)}
+        """
+      return (200, "[\(row)]")
+    }
+    // 화면 선택과 관계없이 같은 종목의 업비트·빗썸 시세를 따로 가져온다.
+    let holdings = [legacyHolding("ETH/BTC", exchange: .upbit), legacyHolding("ETH/BTC", exchange: .bithumb)]
+    // 확인 버튼에서 호출하는 UseCase의 최종 결과를 확인한다.
+    let quotes = try value(useCase.fetchLegacyBTCSettlementQuotes(holdings: holdings).asSingle())
+    XCTAssertEqual(quotes.count, 2)
+    XCTAssertEqual(quotes[holdings[0].staticData.exchangePairID]?.price, 3)
+    XCTAssertEqual(quotes[holdings[0].staticData.exchangePairID]?.tradeTimestamp, tradeTime + offset)
+    XCTAssertEqual(quotes[holdings[1].staticData.exchangePairID]?.price, 7)
+    XCTAssertEqual(quotes[holdings[1].staticData.exchangePairID]?.tradeTimestamp, tradeTime)
+  }
+
+  func testLegacyBTCBithumbRequiresMatchingUTCOrProvenOffset() throws {
+    // 같은 밀리초 값을 반환해도 UTC 날짜가 유효한 종목만 정산 시세가 된다.
+    let timestamp = base + 123
+    // 한 종목의 UTC 데이터 오류가 같은 거래소의 정상 UTC 체결을 막지 않아야 한다.
+    let useCase = settlementUseCase { _, market in
+      // 잘못된 날짜와 일치하지 않는 시각을 각각 거부해야 한다.
+      let date = market == "BTC-XRP" ? "20260231" : self.text(timestamp, format: "yyyyMMdd")
+      // UTC와 정확히 맞지도 9시간 차이도 아닌 응답을 만든다.
+      let raw = market == "BTC-SOL" ? timestamp + 1_000 : timestamp
+      return (200, """
+        [{"market":"\(market)","trade_price":2,"trade_timestamp":\(raw),"trade_date":"\(date)",
+          "trade_time":"\(self.text(timestamp, format: "HHmmss"))","timestamp":\(timestamp)}]
+        """)
+    }
+    // 세 종목의 단일 요청이 서로 독립적으로 검증되는지 비교한다.
+    let holdings = ["ETH/BTC", "XRP/BTC", "SOL/BTC"].map { legacyHolding($0, exchange: .bithumb) }
+    // 정상 UTC는 원래의 밀리초 그대로 남아야 한다.
+    let quotes = try value(useCase.fetchLegacyBTCSettlementQuotes(holdings: holdings).asSingle())
+    XCTAssertEqual(quotes.count, 1)
+    XCTAssertEqual(quotes[holdings[0].staticData.exchangePairID]?.tradeTimestamp, timestamp)
+  }
+
+  func testLegacyBTCQuotesIsolateMissingMalformedAndDuplicateMarkets() throws {
+    // 종목이 중복 저장되어도 정상 종목 API는 한 번만 호출해야 한다.
+    var successfulRequests = 0
+    // 정상 시세와 같은 거래소의 오류, 다른 거래소의 장애를 함께 재현한다.
+    let useCase = settlementUseCase { exchange, market in
+      guard exchange == .upbit else { return (503, "{}") }
+      // 반환 종목·중복 여부가 모호한 응답을 가격으로 채택하지 않아야 한다.
+      let row = #"{"market":"\#(market)","trade_price":3,"change":"EVEN","trade_timestamp":123,"timestamp":124}"#
+      switch market {
+      case "BTC-ETH":
+        successfulRequests += 1
+        return (200, "[\(row)]")
+      case "BTC-SOL": return (404, "{}")
+      case "BTC-XRP": return (200, "[\(row),\(row)]")
+      case "BTC-ADA": return (200, "[\(row.replacingOccurrences(of: "BTC-ADA", with: "BTC-ETH"))]")
+      default: return (200, "{}")
+      }
+    }
+    // 거래소·마켓별로 실패한 항목을 제외해도 ETH 보유분의 시세는 남는다.
+    var holdings = ["ETH/BTC", "SOL/BTC", "XRP/BTC", "ADA/BTC", "NEO/BTC"].map { legacyHolding($0, exchange: .upbit) }
+    holdings.append(holdings[0])
+    holdings.append(legacyHolding("ETH/BTC", exchange: .bithumb))
+    // 유효 종목만 반환되어 이후 정산에서 실패분을 보존할 수 있다.
+    let quotes = try value(useCase.fetchLegacyBTCSettlementQuotes(holdings: holdings).asSingle())
+    XCTAssertEqual(successfulRequests, 1)
+    XCTAssertEqual(quotes.count, 1)
+    XCTAssertEqual(quotes[holdings[0].staticData.exchangePairID]?.price, 3)
+    XCTAssertEqual(quotes[holdings[0].staticData.exchangePairID]?.tradeTimestamp, 123)
+    XCTAssertTrue(try value(useCase.fetchLegacyBTCSettlementQuotes(holdings: []).asSingle()).isEmpty)
+  }
+
   func testBithumbIdleTickerCompletesHistoryThroughResponseTimeAndClosesPosition() throws {
     // 과거 검증과 종료 저장을 분리된 임시 계좌에서 확인한다.
     let fileURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString).appendingPathComponent("accounts.json")

@@ -167,7 +167,7 @@ final class HoldingAlertSync {
           // 서버 해제가 실패한 경우에도 원래의 네트워크 오류 코드만 기록한다.
           let cause = (error as? DeviceRemovalError)?.cause ?? error
           Log.warning("개인 알림 동기화 실패: \((cause as? HoldingAlertAPI.ResponseError)?.status ?? (cause as NSError).code)", tag: "Push")
-          if Self.enabled && !(error is DeviceRemovalError) {
+          if Self.enabled && awaitingActivation && !(error is DeviceRemovalError) {
             Self.enabled = false
             awaitingActivation = false
             failure = .enable
@@ -175,7 +175,9 @@ final class HoldingAlertSync {
             requested = true
             continue
           }
-          if failure != .enable { failure = .disable }
+          if !Self.enabled || error is DeviceRemovalError {
+            if failure != .enable { failure = .disable }
+          }
           requested = false
           retry = Task { [weak self] in
             try? await Task.sleep(nanoseconds: 60_000_000_000)

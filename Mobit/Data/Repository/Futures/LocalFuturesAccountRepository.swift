@@ -403,6 +403,7 @@ final class LocalFuturesAccountRepository {
 	} catch let error as CocoaError where error.code == .fileReadNoSuchFile {
 	  return .empty
 	}
+	includeDirectoryInBackup()
 	let snapshot: FuturesAccountSnapshot
 	do {
 	  snapshot = try JSONDecoder().decode(FuturesAccountSnapshot.self, from: data)
@@ -435,14 +436,26 @@ final class LocalFuturesAccountRepository {
 	)
 	try validate(next)
 	let data = try JSONEncoder().encode(next)
-	var directory = fileURL.deletingLastPathComponent()
+	let directory = fileURL.deletingLastPathComponent()
 	try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-	var values = URLResourceValues()
-	values.isExcludedFromBackup = true
-	try directory.setResourceValues(values)
+	includeDirectoryInBackup()
 	try writeSnapshot(data, fileURL)
     DispatchQueue.main.async { NotificationCenter.default.post(name: .holdingLedgerChanged, object: nil) }
 	return next
+  }
+
+  private func includeDirectoryInBackup() {
+	// 이전 버전에서 백업 제외한 선물 원장 디렉터리다.
+	var directory = fileURL.deletingLastPathComponent()
+	// 기존 제외 속성을 해제해 다음 백업부터 원장을 포함한다.
+	var values = URLResourceValues()
+	values.isExcludedFromBackup = false
+	do {
+	  try directory.setResourceValues(values)
+	} catch {
+	  // 백업 속성 오류가 읽을 수 있는 원장의 접근을 막지 않도록 다음 접근에서 재시도한다.
+	  Log.warning("선물 원장 백업 설정 실패: \((error as NSError).code)", tag: "Futures")
+	}
   }
 
   private func validate(_ snapshot: FuturesAccountSnapshot) throws {

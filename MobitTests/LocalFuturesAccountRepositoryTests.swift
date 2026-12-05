@@ -48,7 +48,29 @@ final class LocalFuturesAccountRepositoryTests: XCTestCase {
     let second = TradingAccountID(exchange: .okx, product: .perpetual, currency: .usdt)
     let both = try reopened.ensureAccount(second)
     XCTAssertEqual(both.accounts.map(\.availableBalance), [1000, 0])
+    XCTAssertNotEqual(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+  }
+
+  func testReadingExistingAccountIncludesDirectoryInBackupWithoutChangingLedger() throws {
+    // 기존 계좌를 저장할 저장소다.
+    let store = LocalFuturesAccountRepository(fileURL: fileURL)
+    // 재조회 시 내용이 유지되는지 확인할 스냅샷이다.
+    let snapshot = try store.ensureAccount(account)
+    // 속성 변경 전후 비교할 원장 파일이다.
+    let original = try Data(contentsOf: fileURL)
+    // 이전 버전이 설정한 백업 제외 속성을 재현한다.
+    var previousDirectory = try XCTUnwrap(directory)
+    // 이전 버전의 백업 제외 설정이다.
+    var values = URLResourceValues()
+    values.isExcludedFromBackup = true
+    try previousDirectory.setResourceValues(values)
     XCTAssertEqual(try directory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+
+    XCTAssertEqual(try LocalFuturesAccountRepository(fileURL: fileURL).snapshot(), snapshot)
+    XCTAssertEqual(try Data(contentsOf: fileURL), original)
+    // 이전 조회의 URL 캐시를 피하고 디렉터리의 현재 백업 속성을 확인한다.
+    let refreshedDirectory = URL(fileURLWithPath: directory.path, isDirectory: true)
+    XCTAssertNotEqual(try refreshedDirectory.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
   }
 
   func testDomesticAccountsRewardsAndLegacyUSDTCoexistAfterReopening() throws {

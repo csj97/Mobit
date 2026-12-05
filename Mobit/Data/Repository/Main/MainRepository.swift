@@ -78,11 +78,12 @@ class MainRepository: MainRepositoryProtocol {
     batchNumber: Int,
     totalBatches: Int,
     retryAttempt: Int,
-    policy: TickerBatchPolicy
+    policy: TickerBatchPolicy,
+    exchangeProvider: ExchangeMarketDataProviding
   ) -> Observable<[CryptoTicker]> {
 	// repository는 target이 upbit인지 bithumb인지 몰라도 된다.
     self.provider.rx.request(
-      self.exchangeProvider.makeCryptoTickerTarget(markets: markets)
+      exchangeProvider.makeCryptoTickerTarget(markets: markets)
     )
     .asObservable()
     .flatMap { [weak self] response -> Observable<[CryptoTicker]> in
@@ -107,7 +108,8 @@ class MainRepository: MainRepositoryProtocol {
               batchNumber: batchNumber,
               totalBatches: totalBatches,
               retryAttempt: nextAttempt,
-              policy: policy
+              policy: policy,
+              exchangeProvider: exchangeProvider
             )
           }
       }
@@ -115,7 +117,7 @@ class MainRepository: MainRepositoryProtocol {
       do {
         try NetworkResponseValidator.validate(response: response)
 
-        let cryptoTickerList = try self.exchangeProvider.decodeCryptoTickerList(
+        let cryptoTickerList = try exchangeProvider.decodeCryptoTickerList(
           from: response.data
         )
         Log.info("✅ 티커 배치 요청 성공 [\(batchNumber)/\(totalBatches)] status=\(response.statusCode) itemCount=\(cryptoTickerList.count)")
@@ -209,7 +211,8 @@ class MainRepository: MainRepositoryProtocol {
           batchNumber: batchNumber,
           totalBatches: totalBatches,
           retryAttempt: 0,
-          policy: policy
+          policy: policy,
+          exchangeProvider: self.exchangeProvider
         )
         .map { IndexedTickerBatch(index: batchIndex, tickers: $0) }
       }
@@ -225,6 +228,37 @@ class MainRepository: MainRepositoryProtocol {
           .sorted { $0.index < $1.index }
           .flatMap { $0.tickers }
       }
+  }
+
+  func fetchLegacyBTCSettlementQuote(
+    exchange: Exchange,
+    market: String
+  ) -> Observable<UserDataManager.LegacyBTCSettlementQuote> {
+    return requestTickerBatch(
+      markets: [market],
+      batchNumber: 1,
+      totalBatches: 1,
+      retryAttempt: 0,
+      policy: tickerBatchPolicy(for: exchange),
+      exchangeProvider: ExchangeAdapterRegistry.provider(for: exchange)
+    ).compactMap { tickers in
+      guard tickers.count == 1, let ticker = tickers.first, ticker.market == market,
+            let price = ticker.tradePrice, price.isFinite, price > 0, ticker.tradeTimestamp > 0
+      else { return nil }
+      // 체결 시각을 사용해 거래가 드문 종목의 가격을 응답 생성 시각으로 갱신하지 않는다.
+      let timestamp: Int64
+      if exchange == .bithumb {
+        guard let verified = BithumbTickerDTO.verifiedTradeTimestamp(
+          ticker.tradeTimestamp,
+          tradeDate: ticker.tradeDate,
+          tradeTime: ticker.tradeTime
+        ) else { return nil }
+        timestamp = verified
+      } else {
+        timestamp = ticker.tradeTimestamp
+      }
+      return UserDataManager.LegacyBTCSettlementQuote(price: price, tradeTimestamp: timestamp)
+    }
   }
 
   func fetchFearGreedIndex() -> Observable<FearGreedIndex> {
