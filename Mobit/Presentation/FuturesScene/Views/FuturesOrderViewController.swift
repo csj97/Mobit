@@ -169,9 +169,9 @@ final class FuturesOrderViewController: MobitBaseViewController {
 	for button in [orderButton, closeButton] {
 	  button.configuration?.cornerStyle = .fixed
 	  button.configuration?.background.cornerRadius = 8
-	  button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+	  button.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { [weak button] incoming in
 		var attributes = incoming
-		attributes.font = .preferredFont(forTextStyle: .subheadline)
+		attributes.font = .preferredFont(forTextStyle: .subheadline, compatibleWith: button?.traitCollection)
 		return attributes
 	  }
 	}

@@ -126,12 +126,17 @@ final class ReleaseTradingScenarioTests: XCTestCase {
       application.buttons["Clear text"].tap()
     }
     searchField.typeText("BTC")
-    // 네트워크 시세가 실제로 표시된 행을 선택한다.
-    let marketCell = application.tables.cells.containing(
-      NSPredicate(format: "label CONTAINS %@", "BTC/KRW")
-    ).firstMatch
-    XCTAssertTrue(marketCell.waitForExistence(timeout: 25), "BTC/KRW 시세 로드 실패")
-    marketCell.tap()
+    // PUMPBTC/KRW처럼 심볼이 겹치는 결과가 있어도 비트코인 행을 누른다.
+    let bitcoinSymbol = application.tables.staticTexts["BTC/KRW"].firstMatch
+    XCTAssertEqual(
+      XCTWaiter.wait(
+        for: [XCTNSPredicateExpectation(predicate: NSPredicate(format: "hittable == true"), object: bitcoinSymbol)],
+        timeout: 25
+      ),
+      .completed,
+      "BTC/KRW 시세를 선택할 수 없음"
+    )
+    bitcoinSymbol.tap()
     XCTAssertTrue(application.buttons["주문"].waitForExistence(timeout: 10))
     application.buttons["주문"].tap()
   }

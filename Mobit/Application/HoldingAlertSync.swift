@@ -155,7 +155,7 @@ final class HoldingAlertSync {
     retry?.cancel()
     retry = nil
     guard syncTask == nil else { return }
-    syncTask = Task {
+    syncTask = Task { [self] in
       defer { syncTask = nil }
       while requested {
         requested = false

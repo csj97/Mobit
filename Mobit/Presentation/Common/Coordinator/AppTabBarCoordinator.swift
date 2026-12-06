@@ -60,6 +60,7 @@ class AppTabBarCoordinator: BaseCoordinator {
 	}
 	self.configureTabs(selectedIndex: 0)
 	self.navigationController.viewControllers = [mobitTabBarController]
+	(self.navigationController.viewIfLoaded?.window as? CustomWindow)?.updateLegacyContentSize()
 	self.navigationController.isNavigationBarHidden = true
   }
   

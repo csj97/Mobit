@@ -217,15 +217,15 @@ final class FuturesAccountViewController: MobitBaseViewController, UITableViewDa
 	  return
 	}
 	var content = UIListContentConfiguration.subtitleCell()
-	content.textProperties.font = .preferredFont(forTextStyle: .body)
+	content.textProperties.font = .preferredFont(forTextStyle: .body, compatibleWith: tableView.traitCollection)
 	content.textProperties.numberOfLines = 0
-	content.secondaryTextProperties.font = .preferredFont(forTextStyle: .footnote)
+	content.secondaryTextProperties.font = .preferredFont(forTextStyle: .footnote, compatibleWith: tableView.traitCollection)
 	content.secondaryTextProperties.numberOfLines = 0
 	cell.accessoryType = .none
 	cell.selectionStyle = .none
 	if indexPath.row == 1 {
 	  content.text = FuturesText.status(reactor)
-	  content.textProperties.font = .preferredFont(forTextStyle: .footnote)
+	  content.textProperties.font = .preferredFont(forTextStyle: .footnote, compatibleWith: tableView.traitCollection)
 	  content.secondaryText = nil
 	  cell.accessoryType = .none
 	} else if indexPath.row == 2 {

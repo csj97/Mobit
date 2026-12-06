@@ -5949,7 +5949,7 @@ final class FuturesAccountReactorTests: XCTestCase {
     XCTAssertEqual(cell.entryTitle.text, FuturesText.text("futures_entry_price"))
     XCTAssertEqual(cell.transactionDateLabel.numberOfLines, 1)
     XCTAssertEqual((cell.transactionDateLabel.superview as? UIStackView)?.axis, .horizontal)
-    XCTAssertEqual(cell.metricsStackView.arrangedSubviews.count, 2)
+    XCTAssertEqual(cell.transactionDateLabel.accessibilityLabel, FuturesText.text("investment_execution_time"))
     XCTAssertEqual(cell.transactionDateLabel.text, String(FuturesText.date(Date(timeIntervalSince1970: 60)).dropLast(3)))
     XCTAssertEqual(cell.transactionDateLabel.accessibilityValue, cell.transactionDateLabel.text)
     XCTAssertFalse(cell.transactionDateLabel.text?.contains("~") == true)

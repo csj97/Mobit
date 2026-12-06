@@ -378,7 +378,10 @@ extension UIViewController {
       cancelTitle: cancelTitle,
 	  callBack: callBack
 	)
+	// 일반 UIViewController에서도 여는 공통 안내의 구형 iOS 표시 경로다.
+	let contentWindow = viewIfLoaded?.window as? CustomWindow
 	self.present(mobitAlertViewController, animated: true, completion: completion)
+	contentWindow?.registerLegacyPresentation(mobitAlertViewController)
     return mobitAlertViewController
   }
 }

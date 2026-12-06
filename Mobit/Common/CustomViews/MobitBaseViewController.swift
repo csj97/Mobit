@@ -25,6 +25,17 @@ class MobitBaseViewController: UIViewController, MobitBottomSheetDelegate, Loadi
   private weak var loadingIndicatorView: LoadingIndicatorView?
   private var indicatorViewTag: Int { return 999_999 }  // 유일한 태그로 구분
 
+  override func present(
+    _ viewControllerToPresent: UIViewController,
+    animated flag: Bool,
+    completion: (() -> Void)? = nil
+  ) {
+    // 전체 화면 전환 시 기존 뷰가 창에서 분리되기 전에 해당 창을 확보한다.
+    let contentWindow = viewIfLoaded?.window as? CustomWindow
+    super.present(viewControllerToPresent, animated: flag, completion: completion)
+    contentWindow?.registerLegacyPresentation(viewControllerToPresent)
+  }
+
   deinit {
     // 화면 해제 후 창에 남은 표시 요청도 메인 큐에서 회수한다.
     let overlay = loadingIndicatorView

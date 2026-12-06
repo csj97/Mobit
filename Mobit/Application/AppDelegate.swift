@@ -86,7 +86,7 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
   
   func requestATT() {
 	// 앱 추적 권한 요청
-	DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
+	DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
 	  ATTrackingManager.requestTrackingAuthorization { [weak self] status in
 		switch status {
 		case .authorized:           // 허용됨

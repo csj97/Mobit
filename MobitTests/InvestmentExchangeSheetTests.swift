@@ -643,14 +643,14 @@ final class InvestmentXIBLayoutTests: XCTestCase {
     }
   }
 
-  func testSummaryBalanceFontTracksScreenWidthAndAccessibility() throws {
+  func testSummaryBalanceFontTracksScreenWidthAtDefaultTextSize() throws {
     guard #available(iOS 17.0, *) else { throw XCTSkip("Trait overrides require iOS 17") }
     for product in [TradingProduct.spot, .perpetual] {
       // 두 상품에서 동일하게 사용하는 요약 화면이다.
       let owner = InvestmentLayoutNibOwner()
       // 실제 XIB와 테이블 헤더의 너비 변경 경로를 사용한다.
       let root = try loadNib("InvestmentViewController", owner: owner)
-      // 글자 크기 변경을 실제 뷰 계층에 전달한다.
+      // 화면 너비별 기본 글꼴을 측정할 컨트롤러다.
       let controller = UIViewController()
       controller.view = root
       // 여러 화면 너비를 순서대로 재현하는 창이다.
@@ -664,7 +664,7 @@ final class InvestmentXIBLayoutTests: XCTestCase {
       let available = try XCTUnwrap(owner.outlets["availableUserBalance"] as? UILabel)
       // 두 번째 열의 총 보유자산이다.
       let total = try XCTUnwrap(owner.outlets["totalUserBalance"] as? UILabel)
-      // 접근성 글자 크기에 따라 방향이 바뀌는 두 열이다.
+      // 기본 글자 크기에서 나란히 표시할 두 금액 열이다.
       let columns = try XCTUnwrap(available.superview?.superview as? UIStackView)
       header.configure(product: product)
       controller.traitOverrides.preferredContentSizeCategory = .large
@@ -687,18 +687,104 @@ final class InvestmentXIBLayoutTests: XCTestCase {
           XCTAssertTrue(label.adjustsFontForContentSizeCategory)
         }
       }
+    }
+  }
 
-      // 접근성 글자 확대에서는 기존 세로 배치와 확대된 글꼴을 유지한다.
-      controller.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
-      controller.updateTraitsIfNeeded()
-      root.layoutIfNeeded()
-      header.updateLayout(in: table)
-      header.layoutIfNeeded()
-      XCTAssertEqual(columns.axis, .vertical)
-      XCTAssertGreaterThan(available.font.pointSize, 18)
-      XCTAssertGreaterThan(total.font.pointSize, 18)
-      XCTAssertEqual(available.minimumScaleFactor, 0.7, accuracy: 0.001)
-      XCTAssertEqual(total.minimumScaleFactor, 0.7, accuracy: 0.001)
+  func testAppWindowCapsInvestmentAndPresentedAlertTextAsSystemSizeChanges() throws {
+    // 실제 앱 Scene과 같은 환경에 별도 창을 띄워 사용자 화면을 교체하지 않는다.
+    let scene = try XCTUnwrap(
+      UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first { $0.delegate is SceneDelegate }
+    )
+    // 출시 앱의 표시 중인 화면에서도 시스템 확대가 제한되는지 확인한다.
+    let appWindow = try XCTUnwrap((scene.delegate as? SceneDelegate)?.window as? CustomWindow)
+    // iOS 16에서도 비교할 수 있는 현재 기기의 글자 크기다.
+    let systemCategory = scene.traitCollection.preferredContentSizeCategory
+    XCTAssertEqual(
+      appWindow.rootViewController?.view.traitCollection.preferredContentSizeCategory,
+      systemCategory > .large ? .large : systemCategory
+    )
+    if #available(iOS 17.0, *) {
+      // Scene에 주입한 시스템 설정만 테스트 종료 시 원래대로 복원한다.
+      let previousCategory = scene.traitOverrides.contains(UITraitPreferredContentSizeCategory.self)
+        ? scene.traitOverrides.preferredContentSizeCategory : nil
+      defer {
+        if let previousCategory {
+          scene.traitOverrides.preferredContentSizeCategory = previousCategory
+        } else {
+          scene.traitOverrides.remove(UITraitPreferredContentSizeCategory.self)
+        }
+      }
+      scene.traitOverrides.preferredContentSizeCategory = .accessibilityExtraExtraExtraLarge
+      try assertInvestmentAndAlertText(in: scene, categories: [.accessibilityExtraExtraExtraLarge, .small, .large, .extraExtraLarge])
+    } else {
+      // Scene에 크기를 주입할 수 없는 iOS 16은 기기에 설정한 실제 크기로 동일한 화면을 검사한다.
+      try assertInvestmentAndAlertText(in: scene, categories: [scene.traitCollection.preferredContentSizeCategory])
+    }
+  }
+
+  private func assertInvestmentAndAlertText(in scene: UIWindowScene, categories: [UIContentSizeCategory]) throws {
+    // 앱을 열기 전부터 적용된 글자 크기를 새 창의 화면들에 전달한다.
+    let window = CustomWindow(frame: scene.coordinateSpace.bounds)
+    window.windowScene = scene
+    // 시세 요청 없이 실제 투자내역의 공통 버튼과 요약 헤더를 구성한다.
+    let reactor = InvestReactor(mainUseCase: MainUseCase(mainRepository: MainRepository()))
+    reactor.isStubEnabled = true
+    // 내비게이션에 처음 추가한 화면에도 창의 상한이 전달되어야 한다.
+    let investment = InvestmentViewController(reactor: reactor)
+    window.rootViewController = UINavigationController(rootViewController: investment)
+    // 모달 표시를 마치면 원래 창이 입력을 받도록 복원한다.
+    let previousKeyWindow = scene.keyWindow
+    window.makeKeyAndVisible()
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+      previousKeyWindow?.makeKey()
+    }
+    window.layoutIfNeeded()
+    // 앱 공통 안내도 새로 열릴 때 같은 크기를 상속해야 한다.
+    let alert = MobitAlertViewController(
+      alertType: .onlyConfirm,
+      title: "안내",
+      content: "체결 내역을 확인해 주세요.",
+      callBack: nil
+    )
+    // 모달의 뷰가 표시 계층에 연결된 뒤 창의 환경을 확인한다.
+    let presented = expectation(description: "공통 안내 표시")
+    investment.present(alert, animated: false) { presented.fulfill() }
+    wait(for: [presented], timeout: 3)
+    XCTAssertTrue(alert.view.window === window)
+    // 실제 너비에 맞춘 주문가능 금액과 가로 배치를 확인한다.
+    let available = try XCTUnwrap(investment.availableUserBalance)
+    // 금액이 들어 있는 두 열의 방향을 확인한다.
+    let columns = try XCTUnwrap(available.superview?.superview as? UIStackView)
+    // 버튼 제목의 지연 구성도 창의 글꼴을 사용해야 한다.
+    let exchangeButton = try XCTUnwrap(
+      descendants(investment.view).first { $0.accessibilityIdentifier == "investment.exchange" } as? UIButton
+    )
+    // UIKit이 제목을 그릴 때 사용하는 실제 구성 함수다.
+    let exchangeTitle = try XCTUnwrap(exchangeButton.configuration?.titleTextAttributesTransformer)
+    for category in categories {
+      if #available(iOS 17.0, *) {
+        scene.traitOverrides.preferredContentSizeCategory = category
+        window.updateTraitsIfNeeded()
+      }
+      window.layoutIfNeeded()
+      investment.summaryHeaderView.updateLayout(in: investment.transactionTableview)
+      // 작은 글자는 사용자 설정을 따르고 확대된 글자는 기본 크기까지만 적용한다.
+      let expected = category > .large ? UIContentSizeCategory.large : category
+      XCTAssertEqual(scene.traitCollection.preferredContentSizeCategory, category)
+      XCTAssertEqual(investment.traitCollection.preferredContentSizeCategory, expected)
+      XCTAssertEqual(alert.traitCollection.preferredContentSizeCategory, expected)
+      XCTAssertEqual(available.traitCollection.preferredContentSizeCategory, expected)
+      XCTAssertEqual(alert.contentLabel.traitCollection.preferredContentSizeCategory, expected)
+      XCTAssertEqual(columns.axis, .horizontal)
+      if expected == .large {
+        XCTAssertEqual(available.font.pointSize, investment.transactionTableview.bounds.width <= 375 ? 18 : 24, accuracy: 0.01)
+        XCTAssertEqual(alert.contentLabel.font.pointSize, 15, accuracy: 0.01)
+        scene.traitCollection.performAsCurrent {
+          XCTAssertEqual(exchangeTitle(AttributeContainer()).font?.pointSize, 13)
+        }
+      }
     }
   }
 
@@ -1699,7 +1785,7 @@ final class InvestmentXIBLayoutTests: XCTestCase {
   }
 
   private func host(_ controller: UIViewController, width: CGFloat) -> UIWindow {
-    // 동적 글꼴과 Safe Area가 실제 표시 계층에서 계산되도록 한다.
+    // 개별 뷰의 배치 한계는 앱의 글자 크기 상한이 없는 UIKit 창에서 별도로 검사한다.
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: width, height: width == 320 ? 568 : 852))
     window.rootViewController = controller
     window.makeKeyAndVisible()

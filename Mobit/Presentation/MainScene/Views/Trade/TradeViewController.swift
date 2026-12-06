@@ -456,7 +456,8 @@ class TradeViewController: MobitBaseViewController {
     self.bannerContainerView.addSubview(bannerView)
 
     bannerView.snp.makeConstraints { make in
-      make.edges.equalToSuperview()
+      make.center.equalToSuperview()
+      make.size.equalTo(bannerView.adSize.size)
     }
 
     self.bannerContainerView.addSubview(bannerLoadingView)
