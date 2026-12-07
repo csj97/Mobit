@@ -508,7 +508,7 @@ final class UserDataManagerTests: XCTestCase {
         quotes: valid,
         now: now
       )
-      XCTAssertEqual(result.remainingHoldingCount, 1)
+      XCTAssertEqual(result.remainingHoldingCount, expected.isEmpty ? 0 : 1)
       XCTAssertTrue(result.restoredKRWByExchange.isEmpty)
       XCTAssertEqual(keys.map { UserDefaults.standard.data(forKey: $0) }, before)
     }

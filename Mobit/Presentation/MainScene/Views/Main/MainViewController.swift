@@ -398,7 +398,7 @@ class MainViewController: MobitBaseViewController {
     updateLoadingIndicator()
     self.requestMainNativeAdIfNeeded()
     if !reactor.currentState.totalCryptoList.isEmpty {
-      presentLegacyBTCSettlementAlertIfNeeded()
+      presentLegacyBTCSettlementAlertIfNeeded(markets: reactor.currentState.totalCryptoList)
     }
   }
   
@@ -1221,11 +1221,20 @@ extension MainViewController {
     self.present(popup, animated: true)
   }
 
-  private func presentLegacyBTCSettlementAlertIfNeeded() {
+  // 현재 거래소 목록에서 확인된 종목만 최신 체결가로 구형 BTC 보상을 요청한다.
+  private func listedPairsForLegacySettlement(in markets: [CryptoCellInfo]) -> Set<ExchangePairID> {
+    Set(markets.map {
+      ExchangeMarketCodeConverter.pairID(fromDisplayMarket: $0.market, exchange: reactor.exchange)
+    })
+  }
+
+  private func presentLegacyBTCSettlementAlertIfNeeded(markets: [CryptoCellInfo]) {
     guard futuresReactor == nil, !hasCheckedLegacyBTCSettlement,
           view.window != nil,
           presentedViewController == nil else { return }
-    guard let legacyHoldings = UserDataManager.legacyBTCMarketHoldings() else { return }
+    // 안내와 확인 버튼은 같은 목록을 사용하고 지급 직전에 거래소에서 다시 확인한다.
+    let listedPairs = listedPairsForLegacySettlement(in: markets)
+    guard let legacyHoldings = UserDataManager.legacyBTCMarketHoldings(in: listedPairs) else { return }
     guard !legacyHoldings.isEmpty else {
       hasCheckedLegacyBTCSettlement = true
       return
@@ -1238,8 +1247,8 @@ extension MainViewController {
       title: FuturesText.text("legacy_btc_settlement_title"),
       content: FuturesText.text("legacy_btc_settlement_message")
     ) { [weak self] confirmed in
-      guard confirmed else { return }
-      self?.reactor.action.onNext(.settleLegacyBTCMarketHoldings)
+      guard let self, confirmed else { return }
+      self.reactor.action.onNext(.settleLegacyBTCMarketHoldings(listedPairs: listedPairs))
     }
   }
 
@@ -1251,8 +1260,10 @@ extension MainViewController {
       content: message,
       confirmTitle: FuturesText.text("data_retry")
     ) { [weak self] confirmed in
-      guard confirmed else { return }
-      self?.reactor.action.onNext(.settleLegacyBTCMarketHoldings)
+      guard let self, confirmed else { return }
+      // 재시도는 현재 표시 중인 마켓에서 시작한다.
+      let listedPairs = self.listedPairsForLegacySettlement(in: self.reactor.currentState.totalCryptoList)
+      self.reactor.action.onNext(.settleLegacyBTCMarketHoldings(listedPairs: listedPairs))
     }
   }
 }
@@ -1285,7 +1296,7 @@ extension MainViewController: View {
 		self.refreshDisplayedList(totalList: totalList)
 
         if !totalList.isEmpty {
-          self.presentLegacyBTCSettlementAlertIfNeeded()
+          self.presentLegacyBTCSettlementAlertIfNeeded(markets: totalList)
         }
 	  })
 	  .disposed(by: self.disposeBag)

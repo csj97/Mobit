@@ -84,6 +84,45 @@ final class UpgradeDataTests: XCTestCase {
     }
   }
 
+  func testDelistedOlderBTCHoldingRefundsSavedValueOnceWithoutRealizedProfit() throws {
+    try withCleanDefaults {
+      // v1.3.0 보유 원장을 BTC 마켓 수량 오류가 있는 거래로 재현한다.
+      let defaults = UserDefaults.standard
+      for (key, json) in [
+        (UserDataManager.Keys.userCryptoList, olderHoldings),
+        (UserDataManager.Keys.userTransactionList, olderTrades),
+        (UserDataManager.Keys.userValidTransactionList, olderValidTrades)
+      ] {
+        defaults.set(Data(json.replacingOccurrences(of: "BTC\\/KRW", with: "OLD\\/BTC").utf8), forKey: key)
+      }
+      defaults.set(false, forKey: UserDataManager.Keys.isFirstLaunch)
+      defaults.set(Data(olderBalance.utf8), forKey: UserDataManager.Keys.userInformation)
+      // 시세 목록에 없는 구형 보유분은 실시간 보상에서 제외한다.
+      let holding = try XCTUnwrap(UserDataManager.legacyBTCMarketHoldings()?.first)
+      XCTAssertEqual(UserDataManager.legacyBTCMarketHoldings(in: []), [])
+      // 마지막 저장 평가액을 원화로 확인한 뒤 동일 조건으로 정산한다.
+      let quote = try TradeOrderService.delistingSettlementQuote(for: holding).get()
+      XCTAssertEqual(quote.currency, .krw)
+      XCTAssertEqual(quote.executedAmount, 220)
+      _ = try TradeOrderService.executeDelistingSettlement(
+        marketName: "OLD/BTC",
+        exchange: .upbit,
+        expectedQuote: quote
+      ).get()
+      XCTAssertThrowsError(try TradeOrderService.executeDelistingSettlement(
+        marketName: "OLD/BTC",
+        exchange: .upbit,
+        expectedQuote: quote
+      ).get())
+      XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .upbit), 123676)
+      XCTAssertEqual(UserDataManager.userTransactionList?.map(\.executedAmount), [200, 220])
+      XCTAssertEqual(UserDataManager.userTransactionList?.last?.recordType, .legacyBTCSettlement)
+      XCTAssertEqual(UserDataManager.userCryptoList, [])
+      XCTAssertEqual(UserDataManager.userValidTransactionList, [])
+      XCTAssertEqual(UserDataManager.userPNLHistory?.count, 0)
+    }
+  }
+
   @MainActor
   func testConfirmSettlesAnOlderBTCHoldingOnceAtTheNewlyFetchedPrice() throws {
     try withCleanDefaults {
@@ -112,17 +151,24 @@ final class UpgradeDataTests: XCTestCase {
       let subscription = reactor.state.map(\.legacyBTCSettlementState).distinctUntilChanged()
         .subscribe(onNext: { states.append($0) })
       defer { subscription.dispose() }
-      reactor.action.onNext(.settleLegacyBTCMarketHoldings)
-      reactor.action.onNext(.settleLegacyBTCMarketHoldings)
+      // 안내 후 지원이 종료되면 최근 체결가를 조회하거나 보유분을 정리하지 않는다.
+      reactor.action.onNext(.settleLegacyBTCMarketHoldings(listedPairs: [holding.staticData.exchangePairID]))
+      XCTAssertEqual(useCase.requestCount, 0)
+      XCTAssertEqual(UserDataManager.userCryptoList?.map(\.identifier), [holding.identifier])
+      XCTAssertEqual(states, [.idle, .loading, .completed(remainingHoldingCount: 0)])
+      states.removeAll()
+      useCase.listedMarkets = [holding.staticData.exchangePairID]
+      reactor.action.onNext(.settleLegacyBTCMarketHoldings(listedPairs: [holding.staticData.exchangePairID]))
+      reactor.action.onNext(.settleLegacyBTCMarketHoldings(listedPairs: [holding.staticData.exchangePairID]))
       XCTAssertEqual(useCase.requestCount, 1)
-      XCTAssertEqual(states, [.idle, .loading])
+      XCTAssertEqual(states, [.loading])
       XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .upbit), 123456)
       useCase.response.onNext([
         holding.staticData.exchangePairID: .init(price: 3, tradeTimestamp: TradeTimestampFormatter.timestamp(from: Date()))
       ])
       useCase.response.onCompleted()
-      reactor.action.onNext(.settleLegacyBTCMarketHoldings)
-      XCTAssertEqual(states, [.idle, .loading, .completed(remainingHoldingCount: 0)])
+      reactor.action.onNext(.settleLegacyBTCMarketHoldings(listedPairs: [holding.staticData.exchangePairID]))
+      XCTAssertEqual(states, [.loading, .completed(remainingHoldingCount: 0)])
       XCTAssertEqual(useCase.requestCount, 1)
       XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .upbit), 123462)
       XCTAssertEqual(UserDataManager.userCryptoList?.count, 0)
@@ -154,6 +200,13 @@ private final class SettlementQuoteUseCase: MainUseCase {
   let response = PublishSubject<[ExchangePairID: UserDataManager.LegacyBTCSettlementQuote]>()
   // 연속 입력으로 동일 보유분을 여러 번 조회하는지 확인한다.
   private(set) var requestCount = 0
+
+  // 사용자 확인 시점의 거래지원 여부를 제어한다.
+  var listedMarkets: Set<ExchangePairID> = []
+
+  override func fetchSupportedMarketPairIDs(for exchange: Exchange) -> Observable<Set<ExchangePairID>> {
+    .just(listedMarkets)
+  }
 
   override func fetchLegacyBTCSettlementQuotes(
     holdings: [CryptoTransactionDataModel]

@@ -222,10 +222,10 @@ class UserDataManager: NSObject {
   }
 
   /// 구버전에서 BTC 가격을 원화처럼 계산한 보유분만 반환한다.
-  static func legacyBTCMarketHoldings() -> [CryptoTransactionDataModel]? {
+  static func legacyBTCMarketHoldings(in listedPairs: Set<ExchangePairID>? = nil) -> [CryptoTransactionDataModel]? {
     guard let holdings = userCryptoList else { return nil }
     return holdings.filter {
-      $0.settlementCurrency == .btc && $0.staticData.costBasisKRW == nil
+      $0.requiresLegacyBTCRefund && (listedPairs?.contains($0.staticData.exchangePairID) ?? true)
     }
   }
 
@@ -251,8 +251,10 @@ class UserDataManager: NSObject {
       var restoredKRWByExchange: [Exchange: Double] = [:]
       // 기존 잔고에 지급액을 정확히 더할 수 있는 거래소만 반영한다.
       var updatedBalances: [Exchange: Double] = [:]
-      // 이번에 확인한 전체 구형 보유 목록에서 미정산 건수를 계산한다.
-      let legacyHoldings = holdings.filter { $0.settlementCurrency == .btc && $0.staticData.costBasisKRW == nil }
+      // 현재 거래소에서 이번에 조회한 마켓만 최신 체결가 재시도 대상이다.
+      let expectedPairs = Set(expectedHoldings.map { $0.staticData.exchangePairID })
+      // 거래지원 종료 종목은 투자내역에서 저장 평가액으로 별도 확인한다.
+      let legacyHoldings = holdings.filter { $0.requiresLegacyBTCRefund && expectedPairs.contains($0.staticData.exchangePairID) }
       // 여러 종목이 같은 거래소에 속해도 전체 계좌 원장은 한 번만 읽는다.
       let accounts = userInformationStore
       for holding in legacyHoldings {
@@ -289,21 +291,29 @@ class UserDataManager: NSObject {
       )
       guard !settledPairs.isEmpty else { return result }
       return try performAtomicInvestmentUpdate {
-        guard let transactions = userTransactionList, let validTransactions = userValidTransactionList else {
-          throw InvestmentStateError.invalidStoredData
-        }
-        userCryptoList = holdings.filter { !settledPairs.contains($0.staticData.exchangePairID) }
-        userValidTransactionList = validTransactions.filter { !settledPairs.contains($0.exchangePairID) }
-        userTransactionList = transactions + settlementTransactions
-        for (exchange, balance) in updatedBalances {
-          updateUserInformation(MobitUserInformation(userAvailableBalance: balance), for: exchange)
-        }
+        try applyLegacyBTCRefunds(records: settlementTransactions, balances: updatedBalances)
         return result
       }
     }
   }
 
-  private static func addingLegacyBTCAmount(_ amount: Double, to balance: Double) -> Double? {
+  // 호출자의 원자적 갱신 안에서만 지급한다. 구형 수량 오류 보상은 실현손익을 생성하지 않는다.
+  static func applyLegacyBTCRefunds(records: [TransactionInfo], balances: [Exchange: Double]) throws {
+    guard stagedInvestmentState != nil, let holdings = userCryptoList,
+          let transactions = userTransactionList, let validTransactions = userValidTransactionList else {
+      throw InvestmentStateError.invalidStoredData
+    }
+    // 보유분과 유효 매수 내역만 정리하고 과거 체결 이력은 보존한다.
+    let settledPairs = Set(records.map(\.exchangePairID))
+    userCryptoList = holdings.filter { !settledPairs.contains($0.staticData.exchangePairID) }
+    userValidTransactionList = validTransactions.filter { !settledPairs.contains($0.exchangePairID) }
+    userTransactionList = transactions + records
+    for (exchange, balance) in balances {
+      updateUserInformation(MobitUserInformation(userAvailableBalance: balance), for: exchange)
+    }
+  }
+
+  static func addingLegacyBTCAmount(_ amount: Double, to balance: Double) -> Double? {
     // 지급 전 잔고를 저장된 십진 표현으로 복원한다.
     var previous = PortfolioCalculator.decimal(balance)
     // 실제 지급액이 합산 과정에서 누락되지 않아야 한다.

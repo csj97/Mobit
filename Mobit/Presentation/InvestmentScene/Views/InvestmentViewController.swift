@@ -327,7 +327,7 @@ class InvestmentViewController: MobitBaseViewController {
     guard !isVerifyingSettlement, presentedViewController == nil, !isBeingDismissed else { return }
     // 미리보기에는 화면에 남아 있을 수 있는 이전 시세 대신 저장된 정산 기준을 사용한다.
     guard let holding = UserDataManager.userCryptoList?.first(where: {
-      $0.staticData.exchangePairID == crypto.staticData.exchangePairID
+      $0.identifier == crypto.identifier && $0.staticData.exchangePairID == crypto.staticData.exchangePairID
     }) else {
       showDelistingSettlementError(TradeOrderValidator.ValidationError.insufficientHolding)
       return
@@ -351,7 +351,7 @@ class InvestmentViewController: MobitBaseViewController {
     let alert = MobitAlertViewController(
       alertType: .canCancel,
       title: FuturesText.text("spot_delisting_title"),
-      content: FuturesText.text("spot_delisting_message")
+      content: FuturesText.text(holding.requiresLegacyBTCRefund ? "spot_delisting_refund_message" : "spot_delisting_message")
     ) { [weak self] isConfirmed in
       guard let self, isConfirmed else { return }
       guard self.viewIfLoaded?.window != nil,
@@ -455,8 +455,8 @@ class InvestmentViewController: MobitBaseViewController {
 	case .success:
 	  self.show(
 		alertType: .onlyConfirm,
-		title: "정산 완료",
-		content: "전량 매도가 완료되었으며 실현손익과 보유자산에 반영되었습니다.",
+		title: FuturesText.text("spot_delisting_completed_title"),
+		content: FuturesText.text("spot_delisting_completed_message"),
 		callBack: nil
 	  )
 	case .failure(let error):

@@ -168,6 +168,11 @@ extension CryptoCellInfo {
 }
 
 extension CryptoTransactionDataModel {
+  // 구형 BTC 주문은 원화 잔고를 차감했으며 원화 취득원가 필드가 없다.
+  var requiresLegacyBTCRefund: Bool {
+    settlementCurrency == .btc && staticData.costBasisKRW == nil
+  }
+
   /// 보유 종목의 평단·매수금액·평가금액이 어느 통화로 기록됐는지 나타낸다.
   var settlementCurrency: SettlementCurrency {
     ExchangeMarketCodeConverter.settlementCurrency(

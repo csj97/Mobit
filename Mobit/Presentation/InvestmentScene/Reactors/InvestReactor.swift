@@ -150,22 +150,7 @@ extension InvestReactor {
     guard exchange == self.exchange, exchange == ExchangeSelectionStore.currentExchange else {
       return .error(DelistingVerificationError.unavailable)
     }
-    return mainUseCase.fetchCryptoList()
-      .take(1)
-      .map { cryptoList in
-        // 잘못된 코드가 하나라도 있으면 부분 누락을 정상 목록으로 오인하지 않는다.
-        let markets = cryptoList.map(\.market)
-        guard !markets.isEmpty, markets.allSatisfy({ market in
-          let display = ExchangeMarketCodeConverter.displayMarket(fromRawMarketCode: market, exchange: exchange)
-          let components = display.split(separator: "/", omittingEmptySubsequences: false)
-          return ExchangeMarketCodeConverter.rawMarketCode(fromDisplayMarket: display, exchange: exchange) == market
-            && components.count == 2 && components.allSatisfy { component in
-            !component.isEmpty && component.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) }
-          }
-        }) else { throw DelistingVerificationError.unavailable }
-        return MarketFormat.exchangePairIDs(fromAPIMarkets: markets, exchange: exchange)
-      }
-      .ifEmpty(switchTo: .error(DelistingVerificationError.unavailable))
+    return mainUseCase.fetchSupportedMarketPairIDs(for: exchange)
   }
 
   func verifiedDelistingSettlementRate(

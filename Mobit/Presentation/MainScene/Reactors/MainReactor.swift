@@ -111,7 +111,7 @@ extension MainReactor {
 	case loadUserCryptos
 	case loadFearGreedIndex
     case validateBTCKRWPrice
-    case settleLegacyBTCMarketHoldings
+    case settleLegacyBTCMarketHoldings(listedPairs: Set<ExchangePairID>)
   }
 
   enum FearGreedState: Equatable {
@@ -219,8 +219,8 @@ extension MainReactor {
     case .validateBTCKRWPrice:
       return self.validateBTCKRWPrice()
 
-    case .settleLegacyBTCMarketHoldings:
-      return self.settleLegacyBTCMarketHoldings()
+    case .settleLegacyBTCMarketHoldings(let listedPairs):
+      return self.settleLegacyBTCMarketHoldings(in: listedPairs)
 	}
   }
   
@@ -256,9 +256,9 @@ extension MainReactor {
 }
 
 extension MainReactor {
-  private func settleLegacyBTCMarketHoldings() -> Observable<MainMutation> {
-    guard !isLegacySettlementInFlight else { return .empty() }
-    guard let holdings = UserDataManager.legacyBTCMarketHoldings() else {
+  private func settleLegacyBTCMarketHoldings(in listedPairs: Set<ExchangePairID>) -> Observable<MainMutation> {
+    guard exchange == ExchangeSelectionStore.currentExchange, !isLegacySettlementInFlight else { return .empty() }
+    guard let holdings = UserDataManager.legacyBTCMarketHoldings(in: listedPairs) else {
       return .just(.setLegacyBTCSettlementState(
         .failed(message: FuturesText.text("legacy_btc_settlement_failed"))
       ))
@@ -266,17 +266,24 @@ extension MainReactor {
     guard !holdings.isEmpty else { return .empty() }
 
     isLegacySettlementInFlight = true
-    // 보유 원장에 실제 반영한 뒤 남은 건수만 화면에 전달한다.
-    let settlement = mainUseCase.fetchLegacyBTCSettlementQuotes(holdings: holdings)
+    // 안내창이 열린 사이 거래가 종료됐으면 최신 체결가 보상에서 제외한다.
+    let settlement = mainUseCase.fetchSupportedMarketPairIDs(for: exchange)
       .observe(on: MainScheduler.instance)
-      .map { quotes in
-        try UserDataManager.settleLegacyBTCMarketHoldings(
-          expectedHoldings: holdings,
-          quotes: quotes
-        )
-      }
-      .map { result in
-        MainMutation.setLegacyBTCSettlementState(.completed(remainingHoldingCount: result.remainingHoldingCount))
+      .flatMap { [self] supportedPairs -> Observable<MainMutation> in
+        guard exchange == ExchangeSelectionStore.currentExchange else { throw ErrorType.decodingFailed }
+        // 조회를 시작한 보유 건 중 지금도 거래 가능한 종목만 지급한다.
+        let listed = holdings.filter { supportedPairs.contains($0.staticData.exchangePairID) }
+        guard !listed.isEmpty else { return .just(.setLegacyBTCSettlementState(.completed(remainingHoldingCount: 0))) }
+        return mainUseCase.fetchLegacyBTCSettlementQuotes(holdings: listed)
+          .observe(on: MainScheduler.instance)
+          .map { quotes in
+            // 저장 시 수량과 식별자를 다시 확인하고 실제로 남은 대상만 재시도한다.
+            let result = try UserDataManager.settleLegacyBTCMarketHoldings(
+              expectedHoldings: listed,
+              quotes: quotes
+            )
+            return .setLegacyBTCSettlementState(.completed(remainingHoldingCount: result.remainingHoldingCount))
+          }
       }
       .catch { error in
         Log.error("Legacy BTC settlement failed: \(error.localizedDescription)")

@@ -10,6 +10,8 @@ import Foundation
 enum TradeOrderService {
   // 거래지원 종료 확인창과 실제 정산에서 동일하게 사용하는 정산 정보다.
   struct DelistingSettlementQuote: Equatable {
+    // 같은 종목을 다시 매수해도 이전 확인창으로 정산하지 않는다.
+    let holdingID: UUID
     // 정산할 마켓이다.
     let marketName: String
     // 보유 자산이 속한 거래소다.
@@ -271,10 +273,13 @@ enum TradeOrderService {
   ) -> Result<DelistingSettlementQuote, TradeOrderValidator.ValidationError> {
     // 저장된 보유 수량과 매수가를 정산 기준으로 사용한다.
     let staticData = holding.staticData
-    guard let currency = ExchangeMarketCodeConverter.settlementCurrency(
+    guard let marketCurrency = ExchangeMarketCodeConverter.settlementCurrency(
       fromDisplayMarket: staticData.marketName,
       exchange: staticData.exchange
     ) else { return .failure(.unsupportedMarket) }
+    // 구형 BTC 보유분은 당시 원화로 평가했으므로 BTC 환산 없이 원 단위로 보상한다.
+    let currency: SettlementCurrency = holding.requiresLegacyBTCRefund ? .krw : marketCurrency
+    guard staticData.buyAmount.isFinite, staticData.buyAmount >= 0 else { return .failure(.settlementUnverified) }
     // 해당 마켓의 전체 보유 수량이다.
     let quantity = staticData.holdingQuantity
     // 마지막으로 저장된 평가손익이다.
@@ -396,8 +401,11 @@ enum TradeOrderService {
           PortfolioCalculator.decimal(amount) == settlementAmount else {
       return .failure(.invalidQuantity)
     }
+    // 지급할 원화가 없는 오류 보유분은 기존 보상 정책대로 원장에 남긴다.
+    guard !holding.requiresLegacyBTCRefund || settlementAmount > 0 else { return .failure(.settlementUnverified) }
     return .success(
       DelistingSettlementQuote(
+        holdingID: holding.identifier,
         marketName: staticData.marketName,
         exchange: staticData.exchange,
         quantity: quantity,
@@ -429,15 +437,18 @@ enum TradeOrderService {
           fromDisplayMarket: marketName,
           exchange: exchange
         )
-        guard let holding = UserDataManager.userCryptoList?.first(where: {
-          $0.staticData.exchangePairID == pairID
-        }) else {
-          throw TradeOrderValidator.ValidationError.insufficientHolding
+        guard let holdings = UserDataManager.userCryptoList else { throw TradeOrderValidator.ValidationError.invalidStoredData }
+        // 유효 매수 내역은 마켓 단위이므로 보유 건이 중복되면 정산을 보류한다.
+        let matches = holdings.filter { $0.staticData.exchangePairID == pairID }
+        guard let holding = matches.first else { throw TradeOrderValidator.ValidationError.insufficientHolding }
+        guard matches.count == 1, holdings.filter({ $0.identifier == holding.identifier }).count == 1 else {
+          throw TradeOrderValidator.ValidationError.settlementUnverified
         }
 
         if let expectedQuote {
           // 기준 재계산이 실패하는 변경도 확인창에 안내한 상태 변경으로 처리한다.
-          guard holding.staticData.holdingQuantity == expectedQuote.quantity,
+          guard holding.identifier == expectedQuote.holdingID,
+                holding.staticData.holdingQuantity == expectedQuote.quantity,
                 holding.staticData.averageBuyPrice == expectedQuote.averageBuyPrice,
                 holding.staticData.buyAmount == expectedQuote.buyAmount,
                 holding.staticData.costBasisKRW == expectedQuote.costBasisKRW,
@@ -454,6 +465,31 @@ enum TradeOrderService {
           throw TradeOrderValidator.ValidationError.settlementChanged
         }
 
+        if holding.requiresLegacyBTCRefund {
+          // 시세 출처만 다르고, 원화 지급과 이력 처리는 거래 중인 구형 종목과 같다.
+          let previousBalance = try UserDataManager.getAvailableBalance(for: exchange)
+          guard let balance = UserDataManager.addingLegacyBTCAmount(quote.executedAmount, to: previousBalance) else {
+            throw TradeOrderValidator.ValidationError.settlementUnverified
+          }
+          // 실제 지급한 원화 금액을 시스템 정산 내역에 남긴다.
+          let record = TransactionInfo(
+            exchange: exchange,
+            marketName: marketName,
+            orderType: .ask,
+            executedTimestamp: TradeTimestampFormatter.timestamp(from: executedAt),
+            executedPrice: quote.settlementPrice,
+            executedQuantity: quote.quantity,
+            executedAmount: quote.executedAmount,
+            recordType: .legacyBTCSettlement
+          )
+          try UserDataManager.applyLegacyBTCRefunds(records: [record], balances: [exchange: balance])
+          return Execution(
+            marketName: marketName,
+            executedAmount: quote.executedAmount,
+            availableBalance: balance,
+            settlementCurrency: .krw
+          )
+        }
         return try executeAskInTransaction(
           marketName: marketName,
           currentPrice: quote.settlementPrice,

@@ -47,6 +47,27 @@ class MainUseCase: MainUseCaseProtocol {
     }
 	return self.mainRepository.fetchCryptoList()
   }
+
+  // 활성 보상과 거래지원 종료 정산 모두 거래소의 유효한 마켓 목록으로 지원 여부를 확인한다.
+  func fetchSupportedMarketPairIDs(for exchange: Exchange) -> Observable<Set<ExchangePairID>> {
+    return fetchCryptoList()
+      .take(1)
+      .map { cryptoList in
+        // 잘못된 코드가 하나라도 있으면 부분 누락을 정상 목록으로 오인하지 않는다.
+        let markets = cryptoList.map(\.market)
+        guard !markets.isEmpty, markets.allSatisfy({ market in
+          let display = ExchangeMarketCodeConverter.displayMarket(fromRawMarketCode: market, exchange: exchange)
+          let components = display.split(separator: "/", omittingEmptySubsequences: false)
+          return ExchangeMarketCodeConverter.rawMarketCode(fromDisplayMarket: display, exchange: exchange) == market
+            && components.count == 2 && components.allSatisfy { component in
+            !component.isEmpty && component.unicodeScalars.allSatisfy { CharacterSet.alphanumerics.contains($0) }
+          }
+        }) else { throw ErrorType.decodingFailed }
+        return MarketFormat.exchangePairIDs(fromAPIMarkets: markets, exchange: exchange)
+      }
+      .ifEmpty(switchTo: .error(ErrorType.decodingFailed))
+  }
+
   // 지정한 마켓들의 현재 시세를 조회한다.
   func fetchCryptoTicker(markets: [String]) -> Observable<CryptoTickerList> {
     return self.mainRepository.fetchCryptoTicker(markets: markets)
