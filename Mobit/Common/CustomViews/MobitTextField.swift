@@ -26,7 +26,6 @@ class MobitTextField: UITextField {
 	borderStyle = .none
 	
 	addBottomBorder()
-	addDoneButtonOnKeyboard()
   }
   
   private func addBottomBorder() {
@@ -50,20 +49,5 @@ class MobitTextField: UITextField {
 
   private func updateResolvedColors() {
 	bottomLine.backgroundColor = UIColor.mobitColors(.borderPrimary).resolvedColor(with: traitCollection).cgColor
-  }
-  
-  private func addDoneButtonOnKeyboard() {
-	let toolbar = UIToolbar()
-	toolbar.sizeToFit()
-	
-	let flexSpace = UIBarButtonItem(barButtonSystemItem: .flexibleSpace, target: nil, action: nil)
-	let doneButton = UIBarButtonItem(title: "완료", style: .plain, target: self, action: #selector(dismissKeyboard))
-	
-	toolbar.setItems([flexSpace, doneButton], animated: false)
-	inputAccessoryView = toolbar
-  }
-  
-  @objc private func dismissKeyboard() {
-	resignFirstResponder()
   }
 }

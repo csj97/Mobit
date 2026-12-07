@@ -7274,6 +7274,73 @@ extension FuturesAccountReactorTests {
   }
 
   @MainActor
+  func testSpotCalculatorOpensOnFirstTapAndOrderButtonsEndEditing() async throws {
+    // 주문 입력과 계산기 입력이 동일한 키 윈도우에서 포커스를 주고받게 한다.
+    let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+    // 검증이 끝나면 앱의 원래 입력 창을 복원한다.
+    let previousWindow = scene.keyWindow
+    // 외부 주문 없이 실제 현물 화면과 버튼 연결을 확인한다.
+    let controller = try makeSpotOrderLayoutController()
+    // 키보드 포커스는 화면에 표시된 입력란에서 검사한다.
+    let window = UIWindow(windowScene: scene)
+    window.rootViewController = controller
+    window.makeKeyAndVisible()
+    defer {
+      window.endEditing(true)
+      window.isHidden = true
+      window.rootViewController = nil
+      previousWindow?.makeKeyAndVisible()
+    }
+    // 보유분이 있는 종목에만 계산기 버튼이 표시된다.
+    let order = try XCTUnwrap(controller.orderView)
+    order.setInvestLiveData(data: spotOrderLayoutHolding())
+    // 매수와 매도 양쪽의 실제 입력란 및 초기화 버튼을 사용한다.
+    let bid = try XCTUnwrap(order.bidView)
+    let ask = try XCTUnwrap(order.askView)
+    for (tab, quantity, amount, reset): (Int, UITextField, UITextField, UIButton) in [
+      (0, bid.inputTradeAmount, bid.totalPriceTextField, bid.resetButton),
+      (1, ask.inputTradeAmount, ask.totalPriceTextField, ask.resetButton)
+    ] {
+      order.segmentedControl.onSegmentChanged?(tab)
+      window.layoutIfNeeded()
+      // 수량에서 총액으로 바로 이동해도 주문 영역을 가리는 키보드 도구막대가 없어야 한다.
+      XCTAssertTrue(quantity.becomeFirstResponder())
+      XCTAssertNil(quantity.inputAccessoryView)
+      XCTAssertTrue(amount.becomeFirstResponder())
+      XCTAssertFalse(quantity.isFirstResponder)
+      XCTAssertNil(amount.inputAccessoryView)
+      for field in [quantity, amount] {
+        XCTAssertTrue(field.becomeFirstResponder())
+        field.text = "123"
+        order.averagePriceCalculatorButton.sendActions(for: .touchUpInside)
+        XCTAssertFalse(field.isFirstResponder)
+        XCTAssertEqual(field.text, "123")
+        // 한 번의 탭으로 팝업이 열리고 계산기 입력은 다시 사용할 수 있어야 한다.
+        let calculator = try XCTUnwrap(descendants(controller.view).compactMap { $0 as? TradeAverageCalcView }.first)
+        XCTAssertTrue(calculator.newBuyQuantityTextField.becomeFirstResponder())
+        calculator.newBuyQuantityTextField.text = "2"
+        calculator.newBuyPriceTextField.text = "100"
+        calculator.calcButton.sendActions(for: .touchUpInside)
+        XCTAssertFalse(calculator.newBuyQuantityTextField.isFirstResponder)
+        XCTAssertFalse(calculator.calcResultView.isHidden)
+        // 포커스 전환을 반복 검증할 때 닫기 애니메이션의 실행 시간에 의존하지 않는다.
+        UIView.performWithoutAnimation {
+          calculator.closeButton.sendActions(for: .touchUpInside)
+        }
+        // UIKit이 닫기 완료 콜백에서 팝업을 분리한 뒤 다음 입력란을 확인한다.
+        let closed = expectation(for: NSPredicate { _, _ in calculator.window == nil }, evaluatedWith: nil)
+        await fulfillment(of: [closed], timeout: 5)
+      }
+      XCTAssertTrue(amount.becomeFirstResponder())
+      reset.sendActions(for: .touchUpInside)
+      XCTAssertFalse(amount.isFirstResponder)
+      XCTAssertFalse(quantity.isFirstResponder)
+      XCTAssertTrue(quantity.text?.isEmpty ?? true)
+      XCTAssertTrue(amount.text?.isEmpty ?? true)
+    }
+  }
+
+  @MainActor
   func testSpotOrderScrollKeepsInputsAndActionsReachableWithRealKeyboard() throws {
     // 업비트 보유 fixture와 거래 화면의 계좌를 맞추고 원래 선택을 복구한다.
     let previousExchange = ExchangeSelectionStore.currentExchange

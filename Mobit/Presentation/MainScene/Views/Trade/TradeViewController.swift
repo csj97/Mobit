@@ -184,6 +184,7 @@ class TradeViewController: MobitBaseViewController {
 	self.mobitSegmentedControl.segments = ["주문", "차트", "정보"]
 	self.mobitSegmentedControl.onSegmentChanged = { [weak self] index in
 	  guard let self = self else { return }
+	  orderView.dismissKeyboard()
 	  switch index {
 	  case 0:
 		MobitAnalyticsUtil.sendScreenEvent(
@@ -507,6 +508,7 @@ class TradeViewController: MobitBaseViewController {
   
   // MARK: - Button Actions
   @IBAction func tapOnFavoriteButton(_ sender: UIButton) {
+    orderView?.dismissKeyboard()
     let exchange = self.reactor.exchange
     let pairID = ExchangeMarketCodeConverter.pairID(
       fromDisplayMarket: self.reactor.selectCrypto.market,
@@ -530,6 +532,7 @@ class TradeViewController: MobitBaseViewController {
   }
   
   @IBAction func tapOnNavigationBack(_ sender: UIButton) {
+    orderView?.dismissKeyboard()
 	self.coordinator?.navigationController.popViewController(animated: true)
     self.reactor.action.onNext(.disconnectSockets(userInitiated: true))
   }

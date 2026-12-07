@@ -164,6 +164,7 @@ class TradeAverageCalcView: UIView {
   
   /// 계산하기 버튼 클릭
   @IBAction func tapOnCalcButton(_ sender: UIButton) {
+    endEditing(true)
 	guard let holdingQty = self.holdingQuantity,
 		  let holdingAvg = self.holdingAverage else { return }
 	
@@ -188,6 +189,7 @@ class TradeAverageCalcView: UIView {
   
   /// 닫기 버튼
   @IBAction func tapOnCloseButton(_ sender: UIButton) {
+    endEditing(true)
 	self.onClose?()
   }
 }

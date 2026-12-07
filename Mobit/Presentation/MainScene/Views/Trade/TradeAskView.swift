@@ -259,7 +259,8 @@ class TradeAskView: UIView, ViewRule {
 
   /// 초기화 버튼
   @IBAction func tapOnInitButton(_ sender: UIButton) {
-	self.initTextFieldValue(focusAmount: true)
+	self.endEditing(true)
+	self.initTextFieldValue()
   }
 
   @IBAction func tapOnAskButton(_ sender: UIButton) {
@@ -338,19 +339,11 @@ class TradeAskView: UIView, ViewRule {
   }
 
   func initTextFieldValue() {
-	self.initTextFieldValue(focusAmount: false)
-  }
-
-  func initTextFieldValue(focusAmount: Bool) {
 	self.inputTradeAmount.text = nil
 	self.totalPriceTextField.text = nil
 	self.inputAmount = 0
 	self.totalPrice = 0
 	self.updateOrderValidationState()
-
-	if focusAmount {
-	  self.inputTradeAmount.becomeFirstResponder()
-	}
   }
 
   private func lockOrderSubmission() {
