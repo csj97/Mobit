@@ -353,6 +353,55 @@ final class SocketServiceTests: XCTestCase {
     XCTAssertEqual(decoded[0].highest52WeekPrice, 200)
   }
 
+  func testChartPagesUseExchangePeriodAndUTCStartInsteadOfLastTick() async throws {
+    // 같은 페이지를 반환해도 요청 호스트와 조회 커서는 선택 거래소에 맞아야 한다.
+    let cases: [(TradeChartInterval, String)] = [
+      (.minute15, "/minutes/15"), (.hour1, "/minutes/60"), (.hour4, "/minutes/240"),
+      (.day1, "/days"), (.week1, "/weeks"), (.month1, "/months")
+    ]
+    for exchange in [Exchange.upbit, .bithumb] {
+      for (interval, path) in cases {
+        // 최신순이며 경계 봉이 중복된 응답으로 정렬·중복 제거도 확인한다.
+        let body = ["01:00:00", "00:00:00", "00:00:00"].map { time in
+          """
+          {"candle_date_time_utc":"1970-01-02T\(time)","timestamp":100,"opening_price":1,
+           "high_price":3,"low_price":0.5,"trade_price":2,"candle_acc_trade_volume":0.12345678}
+          """
+        }.joined(separator: ",")
+        // 실제 거래소 요청을 구성한 뒤 응답만 고정한다.
+        let provider = MoyaProvider<MultiTarget>(
+          endpointClosure: { target in
+            XCTAssertEqual(target.baseURL.host, exchange == .upbit ? "api.upbit.com" : "api.bithumb.com")
+            XCTAssertEqual(target.path, path)
+            if case let .requestParameters(parameters, _) = target.task {
+              XCTAssertEqual(parameters["market"] as? String, "BTC-ETH")
+              XCTAssertEqual(parameters["count"] as? Int, 200)
+              XCTAssertEqual(parameters["to"] as? String, exchange == .upbit ? "1970-01-03T00:00:00Z" : "1970-01-03T09:00:00")
+            } else { XCTFail("Missing candle query") }
+            return Endpoint(
+              url: target.baseURL.appendingPathComponent(target.path).absoluteString,
+              sampleResponseClosure: { .networkResponse(200, Data("[\(body)]".utf8)) },
+              method: target.method,
+              task: target.task,
+              httpHeaderFields: target.headers
+            )
+          },
+          stubClosure: MoyaProvider.immediatelyStub
+        )
+        // Repository가 반환한 봉의 UTC 시작 시각과 원본 수량을 비교한다.
+        let repository = CryptoDetailRepository(exchangeProvider: ExchangeAdapterRegistry.provider(for: exchange), provider: provider)
+        let candles = try await repository.fetchChartCandles(
+          market: "BTC-ETH",
+          interval: interval,
+          before: Date(timeIntervalSince1970: 172800),
+          count: 200
+        ).value
+        XCTAssertEqual(candles.map(\.timestamp), [86_400_000, 90_000_000])
+        XCTAssertEqual(candles.first?.volume, 0.12345678)
+      }
+    }
+  }
+
   func testBithumbMinuteCandleDecoderMapsDocumentedFields() throws {
     let adapter = BithumbExchangeAdapter()
     let data = Data(
@@ -510,15 +559,17 @@ private final class MockExchangeMarketDataProvider: ExchangeMarketDataProviding 
     )
   }
 
-  func makeCandleDaysTarget(
+  func makeCalendarCandlesTarget(
     market: String,
+    period: CalendarCandlePeriod,
     to: String?,
     count: Int?,
     convertingPriceUnit: String?
   ) -> Moya.MultiTarget {
     Moya.MultiTarget(
-      TradeNetworkService.fetchCandleListDays(
+      TradeNetworkService.fetchCalendarCandles(
         market: market,
+        period: period,
         to: to,
         count: count,
         convertingPriceUnit: convertingPriceUnit

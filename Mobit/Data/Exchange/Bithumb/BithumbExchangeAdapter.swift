@@ -52,15 +52,17 @@ struct BithumbExchangeAdapter: ExchangeMarketDataProviding {
     )
   }
 
-  func makeCandleDaysTarget(
+  func makeCalendarCandlesTarget(
     market: String,
+    period: CalendarCandlePeriod,
     to: String?,
     count: Int?,
     convertingPriceUnit: String?
   ) -> MultiTarget {
     MultiTarget(
-      BithumbTradeNetworkService.fetchCandleListDays(
+      BithumbTradeNetworkService.fetchCalendarCandles(
         market: market,
+        period: period,
         to: to,
         count: count,
         convertingPriceUnit: convertingPriceUnit

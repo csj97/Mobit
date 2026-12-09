@@ -23,8 +23,9 @@ protocol ExchangeMarketDataProviding {
     to: String?,
     count: Int?
   ) -> MultiTarget
-  func makeCandleDaysTarget(
+  func makeCalendarCandlesTarget(
     market: String,
+    period: CalendarCandlePeriod,
     to: String?,
     count: Int?,
     convertingPriceUnit: String?

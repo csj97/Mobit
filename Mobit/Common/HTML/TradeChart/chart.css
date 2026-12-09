@@ -1,0 +1,25 @@
+/* 앱에 포함된 한글 폰트를 WebKit에서도 같은 이름으로 사용한다. */
+@font-face {
+  font-family: MobitChart;
+  src: url("../SUIT-Regular.otf") format("opentype");
+  font-display: swap;
+}
+:root { color-scheme: light dark; font: 14px -apple-system, "Apple SD Gothic Neo", sans-serif; }
+#chart, #status { font-family: MobitChart, -apple-system, "Apple SD Gothic Neo", sans-serif; }
+/* 캔버스의 두 손가락 입력은 KLineChart가 봉 간격 조정에 사용한다. */
+#chart .klinecharts-pro-widget { touch-action: none; }
+#chart .tools, #chart .tools span { white-space: nowrap; flex-shrink: 0; }
+html, body, #chart { width: 100%; height: 100%; margin: 0; overflow: hidden; }
+body { background: Canvas; color: CanvasText; }
+#status { position: absolute; inset: auto 8px 8px; z-index: 100; padding: 8px; background: Canvas; border: 1px solid GrayText; border-radius: 8px; text-align: center; font: -apple-system-footnote; }
+#status button { margin-inline-start: 8px; color: LinkText; background: transparent; border: 0; padding: 8px; font: inherit; }
+#chart .symbol { pointer-events: none; font-size: 14px; padding-inline: 8px; white-space: nowrap; }
+#chart .tools { padding-inline: 8px; }
+#chart .menu-container { flex-shrink: 0; }
+#chart .klinecharts-pro-period-bar { overflow-x: auto; }
+#chart .klinecharts-pro-period-bar > .tools:nth-last-child(4),
+#chart .klinecharts-pro-period-bar > .tools:nth-last-child(2),
+html:not(.can-expand) #chart .klinecharts-pro-period-bar > .tools:last-child { display: none; }
+#chart .klinecharts-pro-modal .inner { max-width: 96%; max-height: 96%; overflow: auto; box-sizing: border-box; }
+#chart .klinecharts-pro-indicator-modal-list { height: min(440px, 55vh); }
+#chart .klinecharts-pro-drawing-bar .icon-arrow { opacity: 1; }

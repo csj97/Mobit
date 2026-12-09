@@ -27,12 +27,16 @@
                                     <color key="textColor" name="trade_text_primary"/>
                                     <nil key="highlightedColor"/>
                                 </label>
-                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="여기서 선택한 차트 설정은 앱을 종료했다가 다시 들어와도 그대로 유지돼요." lineBreakMode="wordWrap" numberOfLines="2" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="S3G-JQ-zHe">
-                                    <rect key="frame" x="20" y="36" width="353" height="28.666666666666671"/>
-                                    <fontDescription key="fontDescription" type="system" pointSize="12"/>
-                                    <color key="textColor" name="trade_text_secondary"/>
-                                    <nil key="highlightedColor"/>
-                                </label>
+                                <segmentedControl opaque="NO" contentMode="scaleToFill" selectedSegmentIndex="0" translatesAutoresizingMaskIntoConstraints="NO" id="chP-ck-Sel">
+                                    <rect key="frame" x="176" y="8" width="197" height="32"/>
+                                    <segments>
+                                        <segment title="KLineChart"/>
+                                        <segment title="TradingView"/>
+                                    </segments>
+                                    <connections>
+                                        <action selector="providerValueChanged:" destination="dXd-aJ-ljv" eventType="valueChanged" id="chP-vC-act"/>
+                                    </connections>
+                                </segmentedControl>
                                 <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="10" translatesAutoresizingMaskIntoConstraints="NO" id="7P6-nB-b5r">
                                     <rect key="frame" x="20" y="72.666666666666657" width="353" height="20"/>
                                     <subviews>
@@ -70,14 +74,14 @@
                             <color key="backgroundColor" systemColor="systemBackgroundColor"/>
                             <constraints>
                                 <constraint firstAttribute="trailing" secondItem="7P6-nB-b5r" secondAttribute="trailing" constant="20" id="241-yJ-V1f"/>
-                                <constraint firstItem="7P6-nB-b5r" firstAttribute="top" secondItem="S3G-JQ-zHe" secondAttribute="bottom" constant="8" id="2L7-gW-fm0"/>
+                                <constraint firstItem="7P6-nB-b5r" firstAttribute="top" secondItem="chP-ck-Sel" secondAttribute="bottom" constant="8" id="2L7-gW-fm0"/>
                                 <constraint firstItem="u4u-6t-dtv" firstAttribute="leading" secondItem="SyQ-yP-M9M" secondAttribute="leading" constant="20" id="6OT-Rs-KdV"/>
-                                <constraint firstItem="S3G-JQ-zHe" firstAttribute="leading" secondItem="SyQ-yP-M9M" secondAttribute="leading" constant="20" id="8sV-83-sPp"/>
+                                <constraint firstItem="chP-ck-Sel" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="u4u-6t-dtv" secondAttribute="trailing" constant="30" id="8sV-83-sPp"/>
                                 <constraint firstAttribute="bottom" secondItem="7P6-nB-b5r" secondAttribute="bottom" constant="14" id="Njv-HF-dC7"/>
                                 <constraint firstItem="7P6-nB-b5r" firstAttribute="leading" secondItem="SyQ-yP-M9M" secondAttribute="leading" constant="20" id="Pma-k8-7tm"/>
-                                <constraint firstAttribute="trailing" secondItem="S3G-JQ-zHe" secondAttribute="trailing" constant="20" id="Z3V-Zr-RzK"/>
-                                <constraint firstItem="S3G-JQ-zHe" firstAttribute="top" secondItem="u4u-6t-dtv" secondAttribute="bottom" constant="4" id="a6S-vk-xZ4"/>
-                                <constraint firstItem="u4u-6t-dtv" firstAttribute="top" secondItem="SyQ-yP-M9M" secondAttribute="top" constant="14" id="az6-b2-G6v"/>
+                                <constraint firstAttribute="trailing" secondItem="chP-ck-Sel" secondAttribute="trailing" constant="20" id="Z3V-Zr-RzK"/>
+                                <constraint firstItem="chP-ck-Sel" firstAttribute="centerY" secondItem="u4u-6t-dtv" secondAttribute="centerY" id="a6S-vk-xZ4"/>
+                                <constraint firstItem="chP-ck-Sel" firstAttribute="top" secondItem="SyQ-yP-M9M" secondAttribute="top" constant="8" id="az6-b2-G6v"/>
                             </constraints>
                         </view>
                         <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="pA0-hL-ZvP" userLabel="Chart ContainerView">
@@ -123,7 +127,7 @@
             <connections>
                 <outlet property="chartSettingsTitleLabel" destination="u4u-6t-dtv" id="c1L-tt-i7f"/>
                 <outlet property="intervalSegmentedControl" destination="lXZ-QQ-p27" id="6KQ-TB-rHB"/>
-                <outlet property="persistenceGuideLabel" destination="S3G-JQ-zHe" id="Ddg-9r-yPZ"/>
+                <outlet property="providerSegmentedControl" destination="chP-ck-Sel" id="Ddg-9r-yPZ"/>
                 <outlet property="settingsContainerView" destination="SyQ-yP-M9M" id="2Tm-V3-djv"/>
                 <outlet property="webView" destination="cdq-g9-sAC" id="A9h-U7-P7q"/>
             </connections>

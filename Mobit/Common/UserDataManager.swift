@@ -11,15 +11,21 @@ import UIKit
 
 class UserDataManager: NSObject {
   struct TradingViewChartSettings: Codable, Equatable {
-	enum Interval: String, Codable {
-	  case minute15 = "15"
-	  case hour1 = "60"
-	  case hour4 = "240"
-	  case day1 = "1D"
-	  case week1 = "1W"
-	  case month1 = "1M"
-	}
-	
+    typealias Interval = TradeChartInterval
+
+    enum Provider: String, Codable {
+      case klineChart
+      case tradingView
+
+      // 번들에서 선택한 차트의 시작 문서를 찾는다.
+      var documentName: String {
+        self == .klineChart ? "index" : "tradingview"
+      }
+    }
+
+    // 선택 항목이 없던 버전의 봉 주기와 테마도 그대로 복원한다.
+    var provider: Provider?
+
 	enum Theme: String, Codable {
 	  case light
 	  case dark

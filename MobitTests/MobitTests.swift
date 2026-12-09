@@ -36,6 +36,136 @@ final class MobitTests: XCTestCase {
     }
 
     @MainActor
+    func testTradeChartRendersCandlesAndSwitchesPeriodInWebKit() async throws {
+        // 다른 테스트와 기존 설치의 설정을 복원한다.
+        let previous = UserDataManager.tradingViewChartSettings
+        defer { UserDataManager.tradingViewChartSettings = previous }
+        UserDataManager.tradingViewChartSettings = .default
+        // 테스트가 편집할 지표와 1시간봉 작도만 격리한다.
+        let layoutKeys = ["klineChart.indicators.v1", "klineChart.drawings.v1.bithumb.BTC/KRW.60"]
+        // 시뮬레이터에 있던 실제 사용자 설정을 테스트 후 복원한다.
+        let previousLayouts = layoutKeys.map { UserDefaults.standard.string(forKey: $0) }
+        for key in layoutKeys { UserDefaults.standard.removeObject(forKey: key) }
+        defer {
+            for (key, saved) in zip(layoutKeys, previousLayouts) { UserDefaults.standard.set(saved, forKey: key) }
+        }
+        // 봉 주기가 바뀌면 서로 다른 가격을 전달해 이전 페이지의 데이터 혼입을 검출한다.
+        let view = TradeChartView.instanceFromNib(symbol: "BTC/KRW", exchange: .bithumb) { interval, before, _ in
+            guard before == nil else { return [] }
+            // 응답 순서가 뒤바뀔 수 있는 첫 주기와 다음 주기를 구분한다.
+            let price = interval == .hour1 ? 1200.0 : 2400.0
+            return (0..<100).map { index in
+                TradeChartCandle(
+                    timestamp: 1_760_000_000_000 + Int64(index) * 3_600_000,
+                    open: price, high: price + 20, low: price - 10, close: price + 10, volume: 0.45
+                )
+            }
+        }
+        // 실제 탭처럼 화면에 부착해야 웹뷰가 시세를 요청한다.
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 500))
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        view.frame = window.bounds
+        window.rootViewController?.view.addSubview(view)
+        view.screenActive = true
+
+        try await waitForChart(in: view, expression: "latest > 0 && chart?.getPeriod().text === '1h'")
+        try await waitForChart(in: view, expression: "typeof updateBar === 'function'")
+        _ = try await view.webView.evaluateJavaScript(
+            """
+            document.querySelector('.klinecharts-pro-period-bar .tools').click();
+            document.querySelectorAll('.klinecharts-pro-indicator-modal-list .row')[1].click();
+            const engine = chartEngine();
+            engine.overrideIndicator({name: 'EMA', calcParams: [9, 21], visible: false}, 'candle_pane');
+            engine.createOverlay({id: 'test-line', name: 'segment', points: [
+              {timestamp: oldest, value: 1205}, {timestamp: latest, value: 1215}
+            ]});
+            engine.overrideOverlay({id: 'test-line', lock: true});
+            true;
+            """
+        )
+        view.intervalSegmentedControl.selectedSegmentIndex = 2
+        view.intervalValueChanged(view.intervalSegmentedControl)
+        view.intervalSegmentedControl.selectedSegmentIndex = 5
+        view.intervalValueChanged(view.intervalSegmentedControl)
+        try await waitForChart(in: view, expression: "chart?.getPeriod().text === '1M' && document.querySelectorAll('canvas').length > 0")
+        // 실제 차트 엔진이 받은 OHLCV를 확인한다.
+        let close = try await view.webView.evaluateJavaScript(
+            """
+            const pane = document.querySelector('.klinecharts-pro-widget');
+            pane.id = pane.getAttribute('k-line-chart-id');
+            klinecharts.init(pane).getDataList().at(-1).close;
+            """
+        )
+        XCTAssertEqual(close as? Double, 2410)
+        // 원격 CDN 상태와 독립적으로 기존 위젯의 거래소·종목·주기 인자를 확인한다.
+        view.webView.configuration.userContentController.addUserScript(WKUserScript(
+            source: "window.TradingView = { widget: function(options) { window.testWidget = options; } };",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
+        view.providerSegmentedControl.selectedSegmentIndex = 1
+        view.providerSegmentedControl.sendActions(for: .valueChanged)
+        try await waitForChart(in: view, expression: "testWidget.symbol === 'BITHUMB:BTCKRW' && testWidget.interval === '1M'")
+        XCTAssertEqual(UserDataManager.tradingViewChartSettings.provider, .tradingView)
+        // 새 거래 상세도 저장된 차트와 봉 주기를 함께 복원한다.
+        let reopened = TradeChartView.instanceFromNib(symbol: "ETH/KRW", exchange: .upbit) { _, _, _ in [] }
+        XCTAssertEqual(reopened.providerSegmentedControl.selectedSegmentIndex, 1)
+        XCTAssertEqual(reopened.intervalSegmentedControl.selectedSegmentIndex, 5)
+        view.intervalSegmentedControl.selectedSegmentIndex = 0
+        view.intervalSegmentedControl.sendActions(for: .valueChanged)
+        try await waitForChart(in: view, expression: "testWidget.interval === '15'")
+        view.providerSegmentedControl.selectedSegmentIndex = 0
+        view.providerSegmentedControl.sendActions(for: .valueChanged)
+        try await waitForChart(in: view, expression: "chart?.getPeriod().text === '15m' && latest > 0")
+        try await waitForChart(in: view, expression: """
+            chartEngine().getIndicatorByPaneId('candle_pane', 'EMA')?.calcParams.join() === '9,21' &&
+            chartEngine().getIndicatorByPaneId('candle_pane', 'EMA').visible === false &&
+            !chartEngine().getOverlayById('test-line')
+            """)
+        view.intervalSegmentedControl.selectedSegmentIndex = 1
+        view.intervalSegmentedControl.sendActions(for: .valueChanged)
+        try await waitForChart(in: view, expression: """
+            chartEngine().getOverlayById('test-line')?.lock === true &&
+            chartEngine().getOverlayById('test-line').points[1].value === 1215 &&
+            chartEngine().getOverlayById('test-line').points[0].timestamp === oldest
+            """)
+        _ = try await view.webView.evaluateJavaScript(
+            """
+            chartEngine().removeOverlay('test-line');
+            for (const [pane] of chartEngine().getIndicatorByPaneId()) chartEngine().removeIndicator(pane);
+            true;
+            """
+        )
+        view.webView.reload()
+        try await waitForChart(in: view, expression: """
+            typeof updateBar === 'function' && !chartEngine().getOverlayById('test-line') &&
+            chartEngine().getIndicatorByPaneId().size === 0
+            """)
+        view.isHidden = true
+        try await waitForChart(in: view, expression: "settings.active === false")
+        view.isHidden = false
+        try await waitForChart(in: view, expression: "settings.active === true")
+    }
+
+    @MainActor
+    private func waitForChart(in view: TradeChartView, expression: String) async throws {
+        // 비동기 웹 콘텐츠 프로세스와 DOM 초기화가 끝날 때까지 상태를 확인한다.
+        let deadline = Date().addingTimeInterval(12)
+        repeat {
+            if let ready = try? await view.webView.evaluateJavaScript(expression) as? Bool, ready { return }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        } while Date() < deadline
+        // 실패 시 화면에 표시된 오류 문구와 스크립트 로딩 상태를 남긴다.
+        let info = try? await view.webView.evaluateJavaScript(
+            "[document.body.innerText, typeof klinechartspro, typeof window.updateChart].join(' / ')"
+        )
+        XCTFail("Chart did not become ready: \(expression), \(String(describing: info))")
+        throw URLError(.timedOut)
+    }
+
+    @MainActor
     func testTradeChartIntervalRowKeepsLabelWidthAcrossScreenSizes() throws {
         // 네트워크 구성을 실행하지 않고 실제 XIB의 간격 행을 검사한다.
         let chartView = try XCTUnwrap(

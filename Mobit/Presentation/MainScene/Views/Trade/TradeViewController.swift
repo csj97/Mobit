@@ -81,6 +81,7 @@ class TradeViewController: MobitBaseViewController {
   
   override func viewWillAppear(_ animated: Bool) {
 	super.viewWillAppear(animated)
+    chartView?.screenActive = UIApplication.shared.applicationState == .active
 	self.setCrypto()
 	self.applyThemeColors()
 	self.orderView?.refreshMarketColors()
@@ -101,18 +102,19 @@ class TradeViewController: MobitBaseViewController {
   
   override func viewWillDisappear(_ animated: Bool) {
 	super.viewWillDisappear(animated)
+    chartView?.screenActive = false
 	tradeToast.dismiss()
 	self.delegate?.mainCoordinatorDidRequestShowTabBar()
   }
   /// 앱 상태가 백그라운드에서 Active 상태로 전환 되면 택시 상태를 조회하여 복구
   @objc func viewDidBecomeActive() {
-	// print("Mobit Main - viewDidBecomeActive")
+	chartView?.screenActive = navigationController?.topViewController === self && viewIfLoaded?.window != nil
 	self.hideLoadingIndicator()
   }
   
   /// 앱이 In-Active 상태로 전환
   @objc func viewWillResignActive() {
-	// print("Mobit Main - viewWillResignActive")
+	chartView?.screenActive = false
   }
   
   // MARK: - UI Setting
@@ -155,7 +157,8 @@ class TradeViewController: MobitBaseViewController {
 	}
 	chartView = TradeChartView.instanceFromNib(
 	  symbol: self.reactor.selectCrypto.market,
-	  exchange: self.reactor.exchange
+      exchange: self.reactor.exchange,
+	  fetchCandles: self.reactor.fetchChartCandles
 	)
 	informationView = TradeInformationView.instanceFromNib(
 	  reactor: self.reactor

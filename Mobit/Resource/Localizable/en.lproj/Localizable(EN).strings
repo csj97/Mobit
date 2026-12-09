@@ -301,7 +301,9 @@
 "settings_cancel" = "Cancel";
 "settings_close" = "Close";
 "chart_settings_info_title" = "Chart settings";
-"chart_settings_info_message" = "Your selected period is kept when you reopen the app.\nThe chart follows the app theme.\n\nIndicators and drawings added inside the chart are not saved.";
+"chart_provider" = "Chart type";
+"chart_empty" = "No candles are available for this market.";
+"chart_settings_info_message" = "Your chart and period selections are kept when you reopen the app.\nThe chart follows the app theme.\n\nIndicators and drawings added inside the chart are not saved.";
 "spot_delisting_title" = "Trading support ended";
 "spot_delisting_error_title" = "Settlement failed";
 "spot_delisting_message" = "Trading support for this asset has ended.\nYour entire holding will be sold based on the last saved valuation information.";

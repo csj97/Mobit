@@ -40,7 +40,7 @@
 		31B741FF2D58D67800706340 /* TradeHistoryView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 31B741FE2D58D67800706340 /* TradeHistoryView.xib */; };
 		31B742012D5A2AC400706340 /* ButtonExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B742002D5A2ABD00706340 /* ButtonExtension.swift */; };
 		31B742032D5A2CAC00706340 /* ViewExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B742022D5A2CAC00706340 /* ViewExtension.swift */; };
-		31B742082D5A3BC400706340 /* tradingview.html in Resources */ = {isa = PBXBuildFile; fileRef = 31B742072D5A3BBB00706340 /* tradingview.html */; };
+		31B742082D5A3BC400706340 /* TradeChart in Resources */ = {isa = PBXBuildFile; fileRef = 31B742072D5A3BBB00706340 /* TradeChart */; };
 		31B7420A2D5A46B300706340 /* LeakAvoider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B742092D5A46B300706340 /* LeakAvoider.swift */; };
 		31B7420F2D5B939000706340 /* TradeHistoryTableViewCell.xib in Resources */ = {isa = PBXBuildFile; fileRef = 31B7420E2D5B939000706340 /* TradeHistoryTableViewCell.xib */; };
 		31B742102D5B939000706340 /* TradeHistoryTableViewCell.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B7420D2D5B939000706340 /* TradeHistoryTableViewCell.swift */; };
@@ -116,6 +116,7 @@
 		C13B29F22EE0149E00391683 /* TradeNetworkService.swift in Sources */ = {isa = PBXBuildFile; fileRef = C13B29F12EE0149E00391683 /* TradeNetworkService.swift */; };
 		C13B29F42EE0173100391683 /* Candle+MinuteResponseDTO.swift in Sources */ = {isa = PBXBuildFile; fileRef = C13B29F32EE0173100391683 /* Candle+MinuteResponseDTO.swift */; };
 		C13B29F62EE0188C00391683 /* Candle+MinuteResponseModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C13B29F52EE0188C00391683 /* Candle+MinuteResponseModel.swift */; };
+		A884BC56980248D792578F14 /* TradeChartCandle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33BE3F14A38B4FCF929F919C /* TradeChartCandle.swift */; };
 		C154CA192D97D63D006923BD /* MarketDataServiceUtil.swift in Sources */ = {isa = PBXBuildFile; fileRef = C154CA182D97D63D006923BD /* MarketDataServiceUtil.swift */; };
 		C15B934A2E29ED910064212B /* style.css in Resources */ = {isa = PBXBuildFile; fileRef = C15B93492E29ED910064212B /* style.css */; };
 		C15B934C2E29EDA10064212B /* app.js in Resources */ = {isa = PBXBuildFile; fileRef = C15B934B2E29EDA10064212B /* app.js */; };
@@ -358,7 +359,7 @@
 		31B741FE2D58D67800706340 /* TradeHistoryView.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = TradeHistoryView.xib; sourceTree = "<group>"; };
 		31B742002D5A2ABD00706340 /* ButtonExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ButtonExtension.swift; sourceTree = "<group>"; };
 		31B742022D5A2CAC00706340 /* ViewExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ViewExtension.swift; sourceTree = "<group>"; };
-		31B742072D5A3BBB00706340 /* tradingview.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = tradingview.html; sourceTree = "<group>"; };
+		31B742072D5A3BBB00706340 /* TradeChart */ = {isa = PBXFileReference; lastKnownFileType = folder; path = TradeChart; sourceTree = "<group>"; };
 		31B742092D5A46B300706340 /* LeakAvoider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LeakAvoider.swift; sourceTree = "<group>"; };
 		31B7420D2D5B939000706340 /* TradeHistoryTableViewCell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeHistoryTableViewCell.swift; sourceTree = "<group>"; };
 		31B7420E2D5B939000706340 /* TradeHistoryTableViewCell.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = TradeHistoryTableViewCell.xib; sourceTree = "<group>"; };
@@ -425,6 +426,7 @@
 		C13B29F12EE0149E00391683 /* TradeNetworkService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeNetworkService.swift; sourceTree = "<group>"; };
 		C13B29F32EE0173100391683 /* Candle+MinuteResponseDTO.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Candle+MinuteResponseDTO.swift"; sourceTree = "<group>"; };
 		C13B29F52EE0188C00391683 /* Candle+MinuteResponseModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Candle+MinuteResponseModel.swift"; sourceTree = "<group>"; };
+		33BE3F14A38B4FCF929F919C /* TradeChartCandle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TradeChartCandle.swift"; sourceTree = "<group>"; };
 		C154CA182D97D63D006923BD /* MarketDataServiceUtil.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MarketDataServiceUtil.swift; sourceTree = "<group>"; };
 		C15B93492E29ED910064212B /* style.css */ = {isa = PBXFileReference; lastKnownFileType = text.css; path = style.css; sourceTree = "<group>"; };
 		C15B934B2E29EDA10064212B /* app.js */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.javascript; path = app.js; sourceTree = "<group>"; };
@@ -1213,6 +1215,7 @@
 				C17E8E262E1F60D50082E7DC /* FirebaseCMCResponse.swift */,
 				C16FAE692E38A4C6003C5AD1 /* UserPNLHistoryModel.swift */,
 				C13B29F52EE0188C00391683 /* Candle+MinuteResponseModel.swift */,
+				33BE3F14A38B4FCF929F919C /* TradeChartCandle.swift */,
 				C182B6A82EF528910090CA34 /* Candle+DayResponseModel.swift */,
 			);
 			path = Model;
@@ -1365,7 +1368,7 @@
 		C1CD3A5D2E28C2D10049699B /* HTML */ = {
 			isa = PBXGroup;
 			children = (
-				31B742072D5A3BBB00706340 /* tradingview.html */,
+				31B742072D5A3BBB00706340 /* TradeChart */,
 			);
 			path = HTML;
 			sourceTree = "<group>";
@@ -1648,7 +1651,7 @@
 				C18650F12E865A17009F3E13 /* SUIT-Heavy.otf in Resources */,
 				C18650F22E865A17009F3E13 /* SUIT-Light.otf in Resources */,
 				C18650F32E865A17009F3E13 /* SUIT-ExtraLight.otf in Resources */,
-				31B742082D5A3BC400706340 /* tradingview.html in Resources */,
+				31B742082D5A3BC400706340 /* TradeChart in Resources */,
 				3133E2342C3E2357000D4B1A /* LaunchScreen.storyboard in Resources */,
 				C19F77992E41A2F300863159 /* PNLShareView.xib in Resources */,
 				3133E2312C3E2357000D4B1A /* Assets.xcassets in Resources */,
@@ -1790,6 +1793,7 @@
 				D0C300022FFB000000000001 /* NetworkResponseValidator.swift in Sources */,
 				C1CD3A622E28C3CD0049699B /* MobitCommunityViewController.swift in Sources */,
 				C13B29F62EE0188C00391683 /* Candle+MinuteResponseModel.swift in Sources */,
+				A884BC56980248D792578F14 /* TradeChartCandle.swift in Sources */,
 				C16FAE6A2E38A4C6003C5AD1 /* UserPNLHistoryModel.swift in Sources */,
 				31E208102C46C2FE000BFEBC /* InvestmentCoordinator.swift in Sources */,
 				31B742102D5B939000706340 /* TradeHistoryTableViewCell.swift in Sources */,

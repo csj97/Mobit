@@ -5,6 +5,47 @@ final class ReleaseTradingScenarioTests: XCTestCase {
     continueAfterFailure = false
   }
 
+  func testTradeChartLoadsDomesticCandlesInDetail() throws {
+    // 실제 거래소 선택부터 차트의 지표 메뉴까지 확인한다.
+    let application = XCUIApplication()
+    application.launchArguments += ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+    application.launch()
+    for exchange in ["업비트", "빗썸"] {
+      try selectExchange(exchange, in: application)
+      application.buttons["selectSpot"].tap()
+      try openBitcoinOrder(in: application)
+      application.buttons["차트"].tap()
+      application.buttons["KLineChart"].tap()
+      application.buttons["15m"].tap()
+      // 지표 버튼은 첫 캔들 페이지가 도착해 Pro가 생성된 뒤에 표시된다.
+      let indicators = application.webViews.staticTexts["지표"].firstMatch
+      XCTAssertTrue(indicators.waitForExistence(timeout: 20))
+      capture("\(exchange) BTC-KRW 15m", application: application)
+      if exchange == "업비트" {
+        // 실제 두 손가락 입력 후에도 차트 밖의 도구가 같은 위치와 크기로 남아야 한다.
+        let toolbarFrame = indicators.frame
+        application.webViews.firstMatch.pinch(withScale: 2.5, velocity: 1.5)
+        XCTAssertEqual(indicators.frame.width, toolbarFrame.width, accuracy: 1)
+        XCTAssertEqual(indicators.frame.minX, toolbarFrame.minX, accuracy: 1)
+        capture("차트 핀치 확대", application: application)
+        application.webViews.firstMatch.pinch(withScale: 0.4, velocity: -1.5)
+        XCTAssertEqual(indicators.frame.width, toolbarFrame.width, accuracy: 1)
+        XCTAssertEqual(indicators.frame.minX, toolbarFrame.minX, accuracy: 1)
+        capture("차트 핀치 축소", application: application)
+      }
+      indicators.tap()
+      XCTAssertTrue(application.webViews.staticTexts["주 지표"].firstMatch.waitForExistence(timeout: 5))
+      application.buttons["TradingView"].tap()
+      // 원격 위젯의 도구가 접근성 트리에 나타날 때까지 기다린다.
+      XCTAssertTrue(application.webViews.buttons.firstMatch.waitForExistence(timeout: 25))
+      XCTAssertFalse(application.webViews.buttons["재시도"].exists)
+      capture("\(exchange) TradingView 15m", application: application)
+      application.buttons["KLineChart"].tap()
+      XCTAssertTrue(indicators.waitForExistence(timeout: 15))
+      navigateBack(in: application)
+    }
+  }
+
   func testFourAccountNavigationAndMarketAvailability() throws {
     // 실제 앱을 통해 거래소와 상품을 바꿀 때 표시되는 거래 범위를 확인한다.
     let application = XCUIApplication()

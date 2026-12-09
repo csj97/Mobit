@@ -114,8 +114,9 @@ class CryptoDetailRepository: CryptoDetailRepositoryProtocol {
   ) -> Observable<[DayResponseModel]> {
 	return Observable.create { observer in
 	  let disposable = self.provider.rx.request(
-        self.exchangeProvider.makeCandleDaysTarget(
+        self.exchangeProvider.makeCalendarCandlesTarget(
           market: market,
+          period: .day,
           to: to,
           count: count,
           convertingPriceUnit: convertingPriceUnit
@@ -147,5 +148,77 @@ class CryptoDetailRepository: CryptoDetailRepositoryProtocol {
 		disposable.disposed(by: self.disposeBag)
 	  }
 	}
+  }
+}
+
+extension CryptoDetailRepository {
+  func fetchChartCandles(
+    market: String,
+    interval: TradeChartInterval,
+    before: Date?,
+    count: Int
+  ) -> Single<[TradeChartCandle]> {
+    // 커서는 동일한 순간을 가리키며 빗썸 어댑터가 KST 요청으로 변환한다.
+    let to = before.map { ISO8601DateFormatter().string(from: $0) }
+    // 거래소별 기존 마켓 경로와 파라미터 변환을 재사용한다.
+    let target: MultiTarget
+    switch interval {
+    case .minute15, .hour1, .hour4:
+      guard let minutes = Int32(interval.rawValue) else { return .error(ErrorType.decodingFailed) }
+      target = exchangeProvider.makeCandleMinutesTarget(market: market, unit: minutes, to: to, count: count)
+    case .day1, .week1, .month1:
+      // 거래소가 확정한 주·월 경계를 그대로 표시한다.
+      let period: CalendarCandlePeriod = interval == .day1 ? .day : (interval == .week1 ? .week : .month)
+      target = exchangeProvider.makeCalendarCandlesTarget(
+        market: market,
+        period: period,
+        to: to,
+        count: count,
+        convertingPriceUnit: nil
+      )
+    }
+    return provider.rx.request(target).map { response in
+      try NetworkResponseValidator.validate(response: response)
+      return try ChartCandleDTO.decodePage(response.data)
+    }
+  }
+}
+
+/// 분·일·주·월 응답에서 공통으로 제공하는 필드만 읽는다.
+private struct ChartCandleDTO: Decodable {
+  // 틱 시각과 구분해 봉의 시작 시각을 읽는다.
+  let candle_date_time_utc: String
+  // 차트에 전달할 시가다.
+  let opening_price: Double
+  // 차트에 전달할 고가다.
+  let high_price: Double
+  // 차트에 전달할 저가다.
+  let low_price: Double
+  // 현재 봉의 종가다.
+  let trade_price: Double
+  // 거래대금과 구분되는 봉별 누적 수량이다.
+  let candle_acc_trade_volume: Double
+
+  static func decodePage(_ data: Data) throws -> [TradeChartCandle] {
+    // 거래소의 UTC 문자열에는 시간대 접미사가 없다.
+    let formatter = ISO8601DateFormatter()
+    // 페이지 경계에서 같은 봉이 오면 한 번만 전달한다.
+    var candles: [Int64: TradeChartCandle] = [:]
+    for row in try JSONDecoder().decode([Self].self, from: data) {
+      guard let start = formatter.date(from: row.candle_date_time_utc + "Z") else {
+        throw ErrorType.decodingFailed
+      }
+      // 거래소가 반환한 봉 시작 초를 차트의 밀리초 단위로 맞춘다.
+      let timestamp = Int64(start.timeIntervalSince1970) * 1000
+      candles[timestamp] = TradeChartCandle(
+        timestamp: timestamp,
+        open: row.opening_price,
+        high: row.high_price,
+        low: row.low_price,
+        close: row.trade_price,
+        volume: row.candle_acc_trade_volume
+      )
+    }
+    return candles.values.sorted { $0.timestamp < $1.timestamp }
   }
 }
