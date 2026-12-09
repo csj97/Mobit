@@ -141,10 +141,10 @@ final class RewardedAdManager: NSObject {
         } catch {
           guard let self, self.presentation === context else { return }
           context.phase = .cancelled
-          MobitAnalyticsUtil.sendAdEvent(
-            event: .reward_failed,
-            account: context.session.account,
-            extraParameters: ["failure_reason": "광고_로드_실패"]
+          self.sendAdMobFailure(
+            error,
+            reason: "광고_로드_실패",
+            account: context.session.account
           )
           self.finish(context)
           if let presenter = context.viewController { self.showMessage("ad_reward_load_failed", in: presenter) }
@@ -227,6 +227,20 @@ final class RewardedAdManager: NSObject {
       )
       showMessage("ad_reward_reset_pending", in: viewController)
     }
+  }
+
+  private func sendAdMobFailure(_ error: Error, reason: String, account: TradingAccountID) {
+    // SDK가 반환한 도메인과 코드를 함께 기록해 같은 번호의 다른 오류를 구분한다.
+    let sdkError = error as NSError
+    MobitAnalyticsUtil.sendAdEvent(
+      event: .reward_failed,
+      account: account,
+      extraParameters: [
+        "failure_reason": reason,
+        "admob_error_domain": sdkError.domain,
+        "admob_error_code": String(sdkError.code)
+      ]
+    )
   }
 
   private func stopPreparationTimer() {
@@ -329,10 +343,10 @@ extension RewardedAdManager: FullScreenContentDelegate {
   func ad(_ ad: FullScreenPresentingAd, didFailToPresentFullScreenContentWithError error: Error) {
     guard let context = presentation, (ad as AnyObject) === rewardedAd else { return }
     context.phase = .cancelled
-    MobitAnalyticsUtil.sendAdEvent(
-      event: .reward_failed,
-      account: context.session.account,
-      extraParameters: ["failure_reason": "광고_표시_실패"]
+    sendAdMobFailure(
+      error,
+      reason: "광고_표시_실패",
+      account: context.session.account
     )
     finish(context)
     if let viewController = context.viewController { showMessage("ad_reward_load_failed", in: viewController) }

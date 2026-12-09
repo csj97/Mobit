@@ -399,6 +399,11 @@ final class AdRewardTests: XCTestCase {
   @MainActor
   func testManagerLoadAndPresentationFailuresUnlockAndCanRetryWithoutDoubleReward() throws {
     for loadFailed in [true, false] {
+      #if DEBUG
+      // 각 실패가 SDK에서 받은 오류와 함께 한 번만 기록되는지 확인한다.
+      let analytics = RewardedAnalyticsSpy()
+      defer { analytics.restore() }
+      #endif
       UserDataManager.resetInvestmentData()
       // 각 실패 시나리오는 자체 임시 저장소를 사용한다.
       let fixture = try RewardedManagerFixture(directory: directory.appendingPathComponent(UUID().uuidString))
@@ -407,7 +412,7 @@ final class AdRewardTests: XCTestCase {
       fixture.waitUntil { fixture.loader.requests.count == 1 && fixture.indicatorCount == 1 }
       // 실패한 표시 요청의 늦은 보상 콜백도 재현한다.
       let failedAd = RewardedAdDouble()
-      if loadFailed { fixture.loader.requests[0].resume(throwing: CocoaError(.fileReadNoSuchFile)) }
+      if loadFailed { fixture.loader.requests[0].resume(throwing: URLError(.notConnectedToInternet)) }
       else {
         fixture.loader.requests[0].resume(returning: failedAd)
         fixture.waitUntil { failedAd.presentations == 1 }
@@ -415,6 +420,14 @@ final class AdRewardTests: XCTestCase {
         failedAd.earn()
       }
       fixture.waitUntil { fixture.indicatorCount == 0 && fixture.controller.presentedViewController is MobitAlertViewController }
+      #if DEBUG
+      // GA4 탐색의 세 행에 해당하는 이벤트 매개변수를 검사한다.
+      let events = analytics.matching(name: "mobit_ad_event", step: "광고_로드_실패")
+      XCTAssertEqual(events.count, 1)
+      XCTAssertEqual(events.first?["failure_reason"] as? String, loadFailed ? "광고_로드_실패" : "광고_표시_실패")
+      XCTAssertEqual(events.first?["admob_error_domain"] as? String, loadFailed ? NSURLErrorDomain : NSCocoaErrorDomain)
+      XCTAssertEqual(events.first?["admob_error_code"] as? String, String(loadFailed ? URLError.notConnectedToInternet.rawValue : CocoaError.fileReadNoSuchFile.rawValue))
+      #endif
       XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .bithumb), 0)
       XCTAssertTrue(fixture.store.claims.isEmpty)
       fixture.dismissMessage()
