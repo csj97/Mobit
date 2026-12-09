@@ -251,8 +251,7 @@ enum PortfolioCalculator {
     let cost = costBasisKRW(of: data)
     let evaluation: Decimal? = {
       // 구버전 BTC 마켓은 BTC 가격을 원화처럼 계산했으므로 정산 전까지 기존 표시 금액을 유지한다.
-      if quote == SettlementCurrency.btc.rawValue,
-         data.costBasisKRW == nil,
+      if crypto.requiresLegacyBTCRefund,
          crypto.dynamicData.evaluationPrice.isFinite,
          crypto.dynamicData.evaluationPrice >= 0 {
         return decimal(crypto.dynamicData.evaluationPrice)
@@ -376,15 +375,15 @@ enum PortfolioCalculator {
   }
 
   static func totalProfitRate(
-    totalProfitLoss: Double,
-    totalAssetValue: Double
-  ) -> Double {
-    guard totalAssetValue != 0 else { return 0 }
-    guard let profitLoss = arithmeticDecimal(totalProfitLoss), let assets = arithmeticDecimal(totalAssetValue) else {
-      return (totalProfitLoss / totalAssetValue) * 100
-    }
-    // 전체 손익률도 먼저 십진수로 계산해 합산 결과의 오차를 줄인다.
-    let rate = profitLoss / assets * 100
-    return rate.isNaN ? (totalProfitLoss / totalAssetValue) * 100 : double(rate)
+    totalProfitLoss: Decimal?,
+    totalBuyAmount: Decimal?
+  ) -> Double? {
+    guard let totalProfitLoss, !totalProfitLoss.isNaN,
+          let totalBuyAmount, !totalBuyAmount.isNaN, totalBuyAmount >= 0 else { return nil }
+    // 확인된 매수원가가 0원이면 화면의 기본 수익률을 표시한다.
+    if totalBuyAmount == 0 { return 0 }
+    // 두 화면에서 반올림 전의 같은 원화 원가와 평가손익으로 계산한다.
+    let rate = totalProfitLoss / totalBuyAmount * 100
+    return rate.isNaN ? nil : double(rate)
   }
 }

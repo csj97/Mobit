@@ -279,33 +279,29 @@ class InvestmentViewController: MobitBaseViewController {
 	  cryptos: cryptos,
 	  btcKRWPrice: btcKRWPrice
 	)
-	// 수익률
-	let totalProfitRate: Double
-	if let totalProfitLoss, let totalUserBalance {
-	  // 수익률 표시 정책은 유지하되 합계의 나눗셈까지 십진수로 계산한다.
-	  let rate = totalUserBalance == 0 ? Decimal(0) : totalProfitLoss / totalUserBalance * 100
-	  totalProfitRate = PortfolioCalculator.double(rate)
-	} else {
-	  totalProfitRate = 0
-	}
-
 	// 총 매수
 	let totalBuyPrice = PortfolioCalculator.totalBuyAmountDecimal(
 	  cryptos: cryptos,
 	  btcKRWPrice: btcKRWPrice
 	)
+	// 수익률
+	let totalProfitRate = PortfolioCalculator.totalProfitRate(
+	  totalProfitLoss: totalProfitLoss,
+	  totalBuyAmount: totalBuyPrice
+	)
 
 	// 요약의 단위는 별도 제목에서 한 번만 표시한다.
 	let availableUserBalanceString: String = availableUserBalance == 0 ? "0" : availableUserBalance.formatTradingValue()
 	// 기존 수익률 자릿수는 유지하고 이익의 양수 부호만 보강한다.
-	let totalProfitRateString: String = (totalProfitRate > 0 ? "+" : "")
-	  + (totalProfitRate == 0 ? "0" : totalProfitRate.formatSignificantDigits(digits: 4))
+	let totalProfitRateString = totalProfitRate.map { rate in
+	  (rate > 0 ? "+" : "") + rate.formatSignificantDigits(digits: 4) + "%"
+	}
 
 	self.availableUserBalance.text = availableUserBalanceString
 	self.totalUserBalance.text = Self.krwText(totalUserBalance)
 	self.totalEvaluationAmount.text = Self.krwText(PortfolioCalculator.totalEvaluationPriceDecimal(cryptos: cryptos, btcKRWPrice: btcKRWPrice))
-	self.totalProfitRate.text = (totalUserBalance == nil || totalProfitLoss == nil) ? Self.unavailableText : totalProfitRateString + "%"
-	self.totalProfitRate.textColor = MarketColorPalette.color(forSignedValue: totalProfitRate)
+	self.totalProfitRate.text = totalProfitRateString ?? Self.unavailableText
+	self.totalProfitRate.textColor = MarketColorPalette.color(forSignedValue: totalProfitRate ?? 0)
 	self.totalEvalProfitLoss.text = totalProfitLoss.map { ($0 > 0 ? "+" : "") + Self.krwText($0) } ?? Self.unavailableText
 	self.totalEvalProfitLoss.textColor = MarketColorPalette.color(forSignedValue: totalProfitLoss.map { $0 > 0 ? 1 : ($0 < 0 ? -1 : 0) } ?? 0)
 	self.totalBuyPrice.text = Self.krwText(totalBuyPrice)
@@ -331,7 +327,7 @@ class InvestmentViewController: MobitBaseViewController {
     guard !isVerifyingSettlement, presentedViewController == nil, !isBeingDismissed else { return }
     // 미리보기에는 화면에 남아 있을 수 있는 이전 시세 대신 저장된 정산 기준을 사용한다.
     guard let holding = UserDataManager.userCryptoList?.first(where: {
-      $0.staticData.exchangePairID == crypto.staticData.exchangePairID
+      $0.identifier == crypto.identifier && $0.staticData.exchangePairID == crypto.staticData.exchangePairID
     }) else {
       showDelistingSettlementError(TradeOrderValidator.ValidationError.insufficientHolding)
       return
@@ -355,7 +351,7 @@ class InvestmentViewController: MobitBaseViewController {
     let alert = MobitAlertViewController(
       alertType: .canCancel,
       title: FuturesText.text("spot_delisting_title"),
-      content: FuturesText.text("spot_delisting_message")
+      content: FuturesText.text(holding.requiresLegacyBTCRefund ? "spot_delisting_refund_message" : "spot_delisting_message")
     ) { [weak self] isConfirmed in
       guard let self, isConfirmed else { return }
       guard self.viewIfLoaded?.window != nil,
@@ -459,8 +455,8 @@ class InvestmentViewController: MobitBaseViewController {
 	case .success:
 	  self.show(
 		alertType: .onlyConfirm,
-		title: "정산 완료",
-		content: "전량 매도가 완료되었으며 실현손익과 보유자산에 반영되었습니다.",
+		title: FuturesText.text("spot_delisting_completed_title"),
+		content: FuturesText.text("spot_delisting_completed_message"),
 		callBack: nil
 	  )
 	case .failure(let error):

@@ -85,24 +85,6 @@ begin
       (excluded.effective_at>=h.effective_at and excluded.exchange=h.exchange and excluded.market=h.market and excluded.side=h.side));
 end $sync$;
 
-create or replace function mobit_ops.cleanup_closed_holdings() returns void
-language plpgsql security invoker set search_path='' as $cleanup$
-declare
-  device_owner uuid;
-begin
-  -- 동기화가 같은 기기 행을 FOR SHARE로 잠그므로 정리 도중 이전 요청이 보유 건을 다시 삽입할 수 없다.
-  for device_owner in select d.owner from mobit_ops.push_device d
-    where exists(select from mobit_ops.holding_watch h where h.owner=d.owner and h.closed)
-    order by d.owner for update of d
-  loop
-    with removed as (
-      delete from mobit_ops.holding_watch where owner=device_owner and closed returning owner,holding
-    )
-    insert into mobit_ops.closed_holding(owner,holding) select owner,holding from removed;
-  end loop;
-end $cleanup$;
-revoke all on function mobit_ops.cleanup_closed_holdings() from public,anon,authenticated;
-
 -- 큐에 넣은 이후 매도·설정 변경·토큰 교체가 일어나면 실제 발송 직전에 폐기한다.
 create or replace function public.mobit_claim_holding_event(p_event uuid) returns jsonb
 language sql volatile security definer set search_path='' as $claim$

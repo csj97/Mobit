@@ -99,10 +99,13 @@ final class FuturesCloseViewController: UIViewController, UIAdaptivePresentation
     // 하단 동작은 스크롤·키보드 위치와 무관하게 접근할 수 있게 고정한다.
     closeButton.configuration?.background.cornerRadius = 16
     closeButton.configuration?.contentInsets = .init(top: 17, leading: 20, bottom: 17, trailing: 20)
-    closeButton.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { incoming in
+    closeButton.configuration?.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { [weak self] incoming in
       // 기존 버튼의 상태별 색상을 유지하고 강조 글꼴만 적용한다.
       var attributes = incoming
-      attributes.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 18, weight: .bold))
+      attributes.font = UIFontMetrics(forTextStyle: .headline).scaledFont(
+        for: .systemFont(ofSize: 18, weight: .bold),
+        compatibleWith: self?.closeButton.traitCollection
+      )
       return attributes
     }
     closeButton.accessibilityIdentifier = "futuresCloseSubmit"

@@ -1,6 +1,7 @@
 """커뮤니티 새 글을 받을 개인 텔레그램 채팅을 연결하고 매일 한국 시간 오전 9시 배치를 배포한다."""
 import argparse
 import getpass
+import hashlib
 import json
 from pathlib import Path
 import re
@@ -150,6 +151,7 @@ def usage_preview_error(error):
         details = {}
     stage = details.get("stage")
     labels = {"usage-logs": "Edge 호출 로그 조회", "mobit_usage_report": "DB 사용량 조회",
+              "mobit_holding_push_report": "보유자산 푸시 집계 조회", "mobit_cleanup_report": "새벽 DB 정리 결과 조회",
               "configuration": "함수 Secrets 확인", "telegram": "텔레그램 발송 접수 확인"}
     upstream = details.get("upstream_status")
     label = labels.get(stage, "사용량 미리보기") if isinstance(stage, str) else "사용량 미리보기"
@@ -170,7 +172,24 @@ def usage_preview_error(error):
     return f"{label} 실패 ({status}). {hint}"
 
 
-def deploy_usage(ref):
+def register_test_device(project):
+    token = getpass.getpass("보유자산 알림을 켠 테스트폰의 현재 FCM 토큰 (숨김 입력): ").strip()
+    if not re.fullmatch(r"[A-Za-z0-9_:-]{16,4096}", token):
+        raise ValueError("테스트폰의 현재 FCM 토큰을 입력하세요.")
+    fingerprint = hashlib.sha256(token.encode()).hexdigest()
+    # SQL 이력과 보고서에 원본 토큰을 남기지 않고, 이후 토큰 교체는 같은 설치로 집계한다.
+    rows = project.sql("""with device as (
+        select owner from mobit_ops.push_device where not retired and token is not null
+          and encode(sha256(convert_to(token,'UTF8')),'hex')=$1
+      ), registered as (
+        insert into mobit_ops.holding_push_test_installation(owner) select owner from device on conflict do nothing
+      ) select exists(select from device) as matched""", fingerprint)
+    if not rows[0]["matched"]:
+        raise RuntimeError("등록된 기기와 일치하지 않습니다. 테스트폰에서 보유자산 알림을 켜고 현재 토큰으로 다시 실행하세요.")
+    print("테스트폰 설치 등록 완료")
+
+
+def deploy_usage(ref, test_device=False):
     project = SupabaseProject(ref)
     rows = project.sql("select decrypted_secret from vault.decrypted_secrets where name=$1", "mobit_community_cron_token")
     if not rows:
@@ -180,7 +199,14 @@ def deploy_usage(ref):
     log_token = getpass.getpass("모의비트 Logs 읽기 전용 토큰 (숨김 입력, 기존 값 재사용은 Enter): ").strip()
     if log_token:
         project.api("secrets", [{"name": "MOBIT_USAGE_LOG_TOKEN", "value": log_token}])
-    project.sql("do $setup$ begin\n" + (BASE / "usage-report.sql").read_text() + "\nend $setup$;")
+    if project.sql("select to_regclass('mobit_ops.holding_watch') is not null as installed")[0]["installed"]:
+        project.sql("do $setup$ begin\n" + (BASE / "holding-cron.sql").read_text() + "\nend $setup$;")
+        if test_device:
+            register_test_device(project)
+    elif test_device:
+        raise RuntimeError("보유자산 알림 서버를 deploy-push.py로 먼저 배포하세요.")
+    report_setup = "\n".join((BASE / name).read_text() for name in ("holding-cleanup.sql", "usage-report.sql"))
+    project.sql("do $setup$ begin\n" + report_setup + "\nend $setup$;")
     project.deploy_function(FUNCTION)
     endpoint = f"https://{ref}.supabase.co/functions/v1/{FUNCTION}"
     request = Request(endpoint, data=b'{"mode":"usage-preview"}',
@@ -233,11 +259,14 @@ if __name__ == "__main__":
     parser.add_argument("--project-ref", default="bxuirfkxptypevhfnqrx")
     parser.add_argument("--reconnect", action="store_true", help="기존 봇 또는 수신 채팅을 다시 연결")
     parser.add_argument("--usage-now", action="store_true", help="현재 사용량 보고서 한 건을 즉시 발송")
+    parser.add_argument("--register-test-device", action="store_true", help="사용량 보고서에서 구분할 테스트폰 등록")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--usage-report", action="store_true", help="기존 관리자 봇으로 매일 18:30 KST에 Supabase 사용량 발송")
     mode.add_argument("--test-only", action="store_true", help="이미 배포한 함수로 관리자 테스트 메시지 1건 발송")
     mode.add_argument("--deploy-and-test", action="store_true", help="배포 성공 후 관리자 테스트 메시지 1건 발송")
     args = parser.parse_args()
+    if args.register_test_device and not args.usage_report:
+        parser.error("--register-test-device는 --usage-report와 함께 사용하세요.")
     if args.usage_now and (args.reconnect or args.test_only or args.deploy_and_test):
         parser.error("--usage-now는 단독으로 또는 --usage-report와 함께 사용하세요.")
     if args.usage_report and args.reconnect:
@@ -246,7 +275,7 @@ if __name__ == "__main__":
         parser.error("--test-only는 기존 수신 채팅을 사용합니다. 재연결은 --deploy-and-test와 함께 실행하세요.")
     try:
         if args.usage_report:
-            connection = deploy_usage(args.project_ref)
+            connection = deploy_usage(args.project_ref, args.register_test_device)
             if args.usage_now:
                 send_admin_message(*connection, mode="usage-now")
         elif args.usage_now:

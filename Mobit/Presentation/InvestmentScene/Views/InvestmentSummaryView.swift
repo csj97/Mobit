@@ -225,12 +225,13 @@ final class InvestmentSummaryView: UIView {
     exchangeStyle.background.strokeWidth = 0
     exchangeStyle.background.cornerRadius = 18
     exchangeStyle.contentInsets = NSDirectionalEdgeInsets(top: 7, leading: 10, bottom: 7, trailing: 12)
-    exchangeStyle.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { attributes in
-      // 계좌 선택의 글자 크기도 시스템 확대 설정을 따른다.
+    exchangeStyle.titleTextAttributesTransformer = UIConfigurationTextAttributesTransformer { [weak exchangeButton] attributes in
+      // 버튼이 표시된 창의 글자 크기를 사용한다.
       var updated = attributes
       updated.font = UIFontMetrics(forTextStyle: .caption1).scaledFont(
         for: .systemFont(ofSize: 13, weight: .semibold),
-        maximumPointSize: 18
+        maximumPointSize: 18,
+        compatibleWith: exchangeButton?.traitCollection
       )
       return updated
     }

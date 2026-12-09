@@ -4,6 +4,46 @@ create table if not exists mobit_ops.holding_quote_request (
   primary key(exchange,market,lane)
 );
 
+-- 같은 이벤트가 재시도돼도 요청별 응답을 구분하고 보고서에서는 이벤트당 한 건만 센다.
+create table if not exists mobit_ops.holding_push_attempt (
+  request_id bigint primary key, event_id uuid not null, owner uuid not null,
+  queued_at timestamptz not null, resolved boolean not null default false, accepted_at timestamptz
+);
+create index if not exists holding_push_pending on mobit_ops.holding_push_attempt(request_id) where not resolved;
+create index if not exists holding_push_age on mobit_ops.holding_push_attempt(queued_at);
+create index if not exists holding_push_accepted on mobit_ops.holding_push_attempt(accepted_at) where accepted_at is not null;
+create table if not exists mobit_ops.holding_push_test_installation (owner uuid primary key);
+
+-- holding-alert는 FCM 접수 후에만 200과 validated=false를 반환한다. 폐기·등록 해제는 204다.
+create or replace view mobit_ops.holding_push_response as
+  select a.request_id, a.event_id, a.owner,
+    case when r.status_code=200 and r.content ~ '^[[:space:]]*[{][[:space:]]*"validated"[[:space:]]*:[[:space:]]*false[[:space:]]*[}][[:space:]]*$'
+      then r.created end as accepted_at
+  from mobit_ops.holding_push_attempt a join net._http_response r on r.id=a.request_id
+  where not a.resolved;
+
+create or replace function public.mobit_holding_push_report(p_end timestamptz)
+returns jsonb language sql stable security definer set search_path='' as $report$
+  -- 분 단위 저장 직전 응답도 동일한 스냅샷에서 읽어 18:30 경계의 누락과 중복을 막는다.
+  with accepted as (
+    select event_id,owner from mobit_ops.holding_push_attempt
+    where accepted_at>=p_end-interval '24 hours' and accepted_at<p_end
+    union all
+    select event_id,owner from mobit_ops.holding_push_response
+    where accepted_at>=p_end-interval '24 hours' and accepted_at<p_end
+  )
+  select jsonb_build_object(
+    'test_registered',exists(select from mobit_ops.holding_push_test_installation),
+    'test_devices',count(distinct a.owner) filter(where t.owner is not null),
+    'test_count',count(distinct a.event_id) filter(where t.owner is not null),
+    'other_devices',count(distinct a.owner) filter(where t.owner is null),
+    'other_count',count(distinct a.event_id) filter(where t.owner is null))
+  from accepted a left join mobit_ops.holding_push_test_installation t using(owner);
+$report$;
+revoke all on function public.mobit_holding_push_report(timestamptz) from public,anon,authenticated;
+grant execute on function public.mobit_holding_push_report(timestamptz) to service_role;
+notify pgrst,'reload schema';
+
 create or replace function mobit_ops.apply_holding_quotes(
   venue text, pair text, window_start timestamptz, window_end timestamptz, candles jsonb
 ) returns void language plpgsql set search_path='' as $apply$
@@ -59,9 +99,12 @@ create or replace function mobit_ops.check_holdings(endpoint text)
 returns void language plpgsql set search_path='' as $check$
 declare
   slot timestamptz:=date_trunc('minute',now());
-  pending record; pair record; event_id uuid; secret text; first_minute timestamptz; until_minute timestamptz; queued bigint;
+  pending record; pair record; secret text; first_minute timestamptz; until_minute timestamptz; queued bigint;
 begin
   if not pg_try_advisory_xact_lock(hashtextextended('mobit-holding-alerts',0)) then return; end if;
+  update mobit_ops.holding_push_attempt a set resolved=true,accepted_at=r.accepted_at
+    from mobit_ops.holding_push_response r where a.request_id=r.request_id;
+  delete from mobit_ops.holding_push_attempt where queued_at<slot-interval '7 days';
   delete from mobit_ops.holding_event where observed_at<slot-interval '10 minutes';
   for pending in select p.*,r.status_code,r.content from mobit_ops.holding_quote_request p
     join net._http_response r on r.id=p.request_id where not p.processed
@@ -76,14 +119,16 @@ begin
     update mobit_ops.holding_quote_request set processed=true where request_id=pending.request_id;
   end loop;
   -- 인수되기 전에 HTTP 요청이 실패한 경우만 재시도한다. 인수된 이벤트는 즉시 삭제된다.
-  for event_id in update mobit_ops.holding_event set queued_at=slot
-    where queued_at is null or queued_at<=slot-interval '2 minutes' returning id
+  for pending in update mobit_ops.holding_event set queued_at=slot
+    where queued_at is null or queued_at<=slot-interval '2 minutes' returning id,owner
   loop
     if secret is null then
       select decrypted_secret into strict secret from vault.decrypted_secrets where name='mobit_push_cron_token';
     end if;
-    perform net.http_post(url:=endpoint,headers:=jsonb_build_object('Authorization','Bearer '||secret,'Content-Type','application/json'),
-      body:=jsonb_build_object('mode','holding-alert','event',event_id),timeout_milliseconds:=45000);
+    queued:=net.http_post(url:=endpoint,headers:=jsonb_build_object('Authorization','Bearer '||secret,'Content-Type','application/json'),
+      body:=jsonb_build_object('mode','holding-alert','event',pending.id),timeout_milliseconds:=45000);
+    insert into mobit_ops.holding_push_attempt(request_id,event_id,owner,queued_at)
+      values(queued,pending.id,pending.owner,slot);
   end loop;
   -- 거래소별로 오래 기다린 마켓부터 조회해 보유 기기 수와 무관하게 시세 요청을 공유한다.
   for pair in with watches as (

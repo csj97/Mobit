@@ -37,7 +37,7 @@
 "investment_exchange_selected" = "Selected";
 "investment_exchange_confirm" = "Done";
 "investment_spot_paper" = "Spot Paper Trading";
-"investment_spot_assets_description" = "Total assets include available KRW and the current value of your holdings.\nThe overall return is unrealized P&L divided by total assets. Each coin's return is based on its purchase amount.";
+"investment_spot_assets_description" = "Total assets include available KRW and the current value of your holdings.\nThe overall return is unrealized P&L divided by the total purchase amount of your holdings. Each coin's return is also based on its purchase amount. When the total purchase amount is 0 KRW, the overall return is shown as 0%.";
 "investment_futures_assets_description" = "Total assets include available KRW and the current value of open positions.\nPosition value is the margin plus unrealized P&L. Return on equity (ROE) is based on the margin used for the positions.";
 "investment_evaluation_amount" = "Valuation";
 "investment_unsupported_badge" = "Trading ended";
@@ -224,6 +224,10 @@
 "futures_data_offline" = "Offline · Last confirmed values";
 "futures_data_held" = "Unable to load your assets. Please try again shortly.";
 "data_retry" = "Retry";
+"legacy_btc_settlement_title" = "About your BTC market holdings";
+"legacy_btc_settlement_message" = "An earlier version miscalculated the quantities of some coins bought on BTC markets.\n\nThe calculation now takes the BTC price into account.\n\nTap Confirm to settle the affected holdings at the latest traded prices and credit your KRW balance.\n\nWe apologize for the inconvenience.";
+"legacy_btc_settlement_failed" = "Settlement could not be completed. Your holdings and trade history have been preserved. Please try again later.";
+"legacy_btc_settlement_remaining" = "Number of holdings still awaiting settlement: %ld. Holdings without a recent trade price or with a payout under 1 KRW are preserved. Retry to check the remaining holdings.";
 "market_data_error" = "Unable to load prices. Please retry.";
 "network_lost" = "Network connection lost.\nPlease reconnect and try again.";
 
@@ -305,7 +309,10 @@
 "spot_delisting_market" = "Asset";
 "spot_delisting_quantity" = "Quantity";
 "spot_delisting_amount" = "Amount returned";
-"spot_delisting_footer" = "The result will be reflected in realized profit or loss and your assets.";
+"spot_delisting_refund_message" = "This holding has a quantity error from an older BTC market order. Its last saved valuation will be refunded in KRW and excluded from realized profit or loss.";
+"spot_delisting_footer" = "The confirmed amount will be credited to your simulated account on this exchange.";
+"spot_delisting_completed_title" = "Settlement complete";
+"spot_delisting_completed_message" = "You can find the settled amount in your transaction history.";
 "spot_delisting_settlement_changed" = "The holding or settlement amount has changed. Please review it again.";
 "spot_delisting_settlement_unverified" = "The saved settlement information could not be verified. Your holding remains unchanged.";
 "spot_delisting_market_unavailable" = "Trading support could not be confirmed.\nPlease try again later.";

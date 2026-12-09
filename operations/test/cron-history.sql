@@ -50,4 +50,56 @@ do $$begin
   if not exists(select from cron.job where jobname='mobit-cleanup-closed-holdings' and not active
       and schedule='0 4 * * *') then raise exception 'cleanup KST redeploy'; end if;
 end$$;
+-- 운영 일보는 해당 날짜의 두 예약 실행만 조회하고 삭제 수가 없는 과거 실행도 구분한다.
+create schema mobit_ops;
+create role anon;
+create role authenticated;
+create role service_role;
+create schema vault;
+create table vault.decrypted_secrets(name text,decrypted_secret text);
+create schema net;
+create function net.http_post(url text, headers jsonb, body jsonb, timeout_milliseconds integer)
+returns bigint language sql as $$select 1::bigint$$;
+alter table cron.job_run_details add column start_time timestamptz, add column job_pid integer,
+  add column status text, add column return_message text;
+\ir ../holding-cleanup.sql
+\ir ../usage-report.sql
+do $report$
+declare
+  slot timestamptz := '2026-12-04 04:00+09';
+  cutoff timestamptz := '2026-12-04 18:30+09';
+  result jsonb;
+begin
+  if has_function_privilege('authenticated','public.mobit_cleanup_report(timestamptz)','execute')
+    then raise exception 'cleanup report exposed'; end if;
+  update cron.job set active=true where jobname like 'mobit-cleanup-%';
+  insert into cron.job_run_details(runid,jobid,username,start_time,end_time,job_pid,status,return_message)
+    select 10,jobid,current_user,slot,slot+interval '2 seconds',42,'succeeded','1 row'
+      from cron.job where jobname='mobit-cleanup-closed-holdings'
+    union all select 11,jobid,current_user,slot,slot+interval '1 second',43,'succeeded','DELETE 1350'
+      from cron.job where jobname='mobit-cleanup-cron-history';
+  insert into mobit_ops.holding_cleanup_run values(slot-interval '1 day',42,8),(slot,41,5);
+  result := public.mobit_cleanup_report(cutoff);
+  if result is distinct from '{"holdings":{"status":"succeeded","deleted":null},"history":{"status":"succeeded","deleted":1350}}'::jsonb
+    then raise exception 'legacy result or wrong count %', result; end if;
+  insert into mobit_ops.holding_cleanup_run values(slot+interval '1 second',42,7);
+  if public.mobit_cleanup_report(cutoff)#>>'{holdings,deleted}' is distinct from '7'
+    then raise exception 'matching holding count'; end if;
+  update cron.job_run_details set return_message='DELETE 0' where runid=11;
+  update mobit_ops.holding_cleanup_run set deleted_count=0 where backend_pid=42;
+  result := public.mobit_cleanup_report(cutoff);
+  if result#>>'{history,deleted}' is distinct from '0' or result#>>'{holdings,deleted}' is distinct from '0'
+    then raise exception 'valid zero'; end if;
+  if public.mobit_cleanup_report(slot-interval '1 second')#>>'{history,status}' is distinct from 'scheduled'
+    or public.mobit_cleanup_report(slot)#>>'{holdings,status}' is distinct from 'running'
+    or public.mobit_cleanup_report(cutoff+interval '1 day')#>>'{history,status}' is distinct from 'missing'
+    then raise exception 'KST report boundaries'; end if;
+  update cron.job_run_details set status='failed',start_time=null where runid=10;
+  update cron.job set active=false where jobname='mobit-cleanup-cron-history';
+  result := public.mobit_cleanup_report(cutoff);
+  if result->'holdings' is distinct from '{"status":"failed","deleted":null}'::jsonb
+    or result#>>'{history,status}' is distinct from 'succeeded'
+    or public.mobit_cleanup_report(cutoff+interval '1 day')#>>'{history,status}' is distinct from 'paused'
+    then raise exception 'failure or pause'; end if;
+end $report$;
 rollback;

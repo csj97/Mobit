@@ -10,7 +10,7 @@ declare
     where run.jobid = job.jobid and run.username = job.username and job.username = current_user
       and job.jobname in ('mobit-refresh-coins', 'mobit-weekly-push', 'mobit-weekly-push-sat',
         'mobit-price-alerts', 'mobit-holding-alerts', 'mobit-cleanup-closed-holdings', 'mobit-community-alerts',
-        'mobit-usage-report', 'mobit-cleanup-cron-history')
+        'mobit-usage-report', 'mobit-dashboard-daily', 'mobit-cleanup-cron-history')
       and run.end_time < now() - interval '7 days'
   $cleanup$;
 begin

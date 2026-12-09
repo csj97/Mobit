@@ -12,12 +12,13 @@ create schema vault;
 create table vault.decrypted_secrets(name text,decrypted_secret text);
 insert into vault.decrypted_secrets values ('mobit_push_cron_token','fixture');
 create table net.requests(id bigserial primary key,url text,payload jsonb);
-create table net._http_response(id bigint,content text,status_code int);
+create table net._http_response(id bigint,content text,status_code int,created timestamptz default now());
 create function net.http_post(url text,headers jsonb,body jsonb,timeout_milliseconds int) returns bigint language sql
  as $$insert into net.requests(url,payload) values($1,$3) returning id$$;
 create function net.http_get(url text,params jsonb,timeout_milliseconds int) returns bigint language sql
  as $$insert into net.requests(url,payload) values($1,$2) returning id$$;
 \ir ../holding-alerts.sql
+\ir ../holding-cleanup.sql
 \ir ../holding-cron.sql
 
 do $qa$
@@ -46,6 +47,9 @@ begin
   perform mobit_ops.check_holdings('push');
   perform mobit_ops.check_holdings('push');
   select id into strict event from mobit_ops.holding_event;
+  if not exists(select from mobit_ops.holding_push_attempt attempt join net.requests r on r.id=attempt.request_id
+    where attempt.event_id=event and attempt.owner=a and r.payload->>'event'=event::text)
+    then raise exception 'push request not linked'; end if;
   msg:=public.mobit_claim_holding_event(event);
   if msg->>'token' is distinct from 'fixture:a-123456789' or (msg->>'level')::numeric<>5
     or public.mobit_claim_holding_event(event) is not null then raise exception 'claim or duplicate'; end if;
@@ -160,6 +164,7 @@ begin
 end $reinstall$;
 do $cleanup$
 declare
+  expected_deleted bigint;
   person uuid:=gen_random_uuid(); other_person uuid:=gen_random_uuid();
   sold uuid:=gen_random_uuid(); rebought uuid:=gen_random_uuid(); pending_event uuid:=gen_random_uuid();
 begin
@@ -174,8 +179,13 @@ begin
   perform set_config('test.uid',other_person::text,true);
   perform public.mobit_sync_holding(sold,1,false,now(),'upbit','KRW-BTC','spot',100,100);
   update mobit_ops.holding_watch set paused=true where owner=other_person;
+  select count(*) into expected_deleted from mobit_ops.holding_watch where closed;
   perform mobit_ops.cleanup_closed_holdings();
+  if (select deleted_count from mobit_ops.holding_cleanup_run) is distinct from expected_deleted
+    then raise exception 'actual holding deletions'; end if;
   perform mobit_ops.cleanup_closed_holdings();
+  if not exists(select from mobit_ops.holding_cleanup_run where deleted_count=0)
+    then raise exception 'empty rerun'; end if;
   if exists(select from mobit_ops.holding_watch where closed)
     or exists(select from mobit_ops.holding_event where id=pending_event)
     or not exists(select from mobit_ops.closed_holding where owner=person and holding=sold)
@@ -194,4 +204,40 @@ begin
   if exists(select from mobit_ops.closed_holding where owner=person)
     or exists(select from mobit_ops.holding_watch where owner=person) then raise exception 'retired marker'; end if;
 end $cleanup$;
+do $report$
+declare
+  my_phone uuid:=gen_random_uuid(); user_one uuid:=gen_random_uuid(); user_two uuid:=gen_random_uuid();
+  retry uuid:=gen_random_uuid(); cutoff timestamptz:=date_trunc('minute',now());
+  result jsonb;
+  expected jsonb:='{"test_registered":true,"test_devices":1,"test_count":1,"other_devices":2,"other_count":3}';
+begin
+  if has_function_privilege('authenticated','public.mobit_holding_push_report(timestamptz)','execute')
+    or not has_function_privilege('service_role','public.mobit_holding_push_report(timestamptz)','execute')
+    then raise exception 'report grants'; end if;
+  if (public.mobit_holding_push_report(cutoff)->>'test_registered')::boolean then raise exception 'test registration'; end if;
+  insert into mobit_ops.holding_push_test_installation values(my_phone);
+  insert into mobit_ops.holding_push_attempt(request_id,event_id,owner,queued_at)
+    select -i,case when i in (2,3) then retry else gen_random_uuid() end,
+      case when i=1 then my_phone when i=5 then user_two else user_one end,cutoff-interval '24 hours'
+    from generate_series(1,11) i;
+  insert into net._http_response(id,status_code,content,created) values
+    (-1,200,'{"validated":false}',cutoff-interval '24 hours'),
+    (-2,200,'{"validated":false}',cutoff-interval '20 hours'),
+    (-3,200,'{"validated":false}',cutoff-interval '20 hours'),
+    (-4,200,'{"validated":false}',cutoff-interval '1 second'),
+    (-5,200,'{ "validated": false }',cutoff-interval '1 second'),
+    (-6,200,'{"validated":false}',cutoff),
+    (-7,204,null,cutoff-interval '1 second'),(-8,502,'error',cutoff-interval '1 second'),
+    (-9,200,'{"validated":true}',cutoff-interval '1 second'),
+    (-10,200,'{"validated":false}',cutoff-interval '24 hours 1 second');
+  result:=public.mobit_holding_push_report(cutoff);
+  if result<>expected then raise exception 'pending report: %',result; end if;
+  perform mobit_ops.check_holdings('push');
+  delete from net._http_response where id<0;
+  result:=public.mobit_holding_push_report(cutoff);
+  if result<>expected then raise exception 'persisted report: %',result; end if;
+  update mobit_ops.holding_push_attempt set queued_at=cutoff-interval '8 days' where request_id=-11;
+  perform mobit_ops.check_holdings('push');
+  if exists(select from mobit_ops.holding_push_attempt where request_id=-11) then raise exception 'retention'; end if;
+end $report$;
 rollback;

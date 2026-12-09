@@ -248,7 +248,7 @@ class TradeOrderView: UIView, ViewRule {
 	self.segmentedControl.segments = ["매수", "매도", "거래내역"]
 	self.segmentedControl.onSegmentChanged = { [weak self] index in
       guard let self else { return }
-      self.endEditing(true)
+      self.dismissKeyboard()
       self.spotOrderScrollView?.setContentOffset(.zero, animated: false)
 	  switch index {
 	  case 0:
@@ -431,8 +431,13 @@ class TradeOrderView: UIView, ViewRule {
 	}
   }
   
+  func dismissKeyboard() {
+    spotOrderScrollView?.endEditing(true)
+  }
+
   @IBAction func tapOnAveragePriceCalcButton(_ sender: UIButton) {
-	
+    // 계산기는 같은 화면에 겹쳐 표시하므로 주문 입력을 먼저 종료한다.
+    dismissKeyboard()
 	guard let cryptoInvestData = self.cryptoInvestData else { return }
 	self.callBack?(.calcuator(cryptoInvestData: cryptoInvestData))
   }

@@ -420,7 +420,7 @@ final class PortfolioCalculatorTests: XCTestCase {
     XCTAssertEqual(PortfolioCalculator.realizedProfitLoss(entryPrice: 0.1, exitPrice: 0.3, quantity: 3), 0.6)
     XCTAssertEqual(PortfolioCalculator.profitRate(currentPrice: 0.3, averageBuyPrice: 0.1), 200)
     XCTAssertEqual(PortfolioCalculator.profitRate(currentPrice: 0.1, averageBuyPrice: 0.3), -66.67)
-    XCTAssertEqual(PortfolioCalculator.totalProfitRate(totalProfitLoss: 0.3, totalAssetValue: 0.1), 300)
+    XCTAssertEqual(PortfolioCalculator.totalProfitRate(totalProfitLoss: 0.3, totalBuyAmount: 0.1), 300)
     XCTAssertEqual(PortfolioCalculator.krwValue(amount: 0.1, currency: .btc, btcKRWPrice: 3), 0.3)
   }
 
@@ -502,7 +502,7 @@ final class PortfolioCalculatorTests: XCTestCase {
       cryptos: cryptos,
       btcKRWPrice: nil
     )
-    let totalProfitLoss = PortfolioCalculator.totalEvaluationProfitLoss(
+    let totalProfitLoss = PortfolioCalculator.totalEvaluationProfitLossDecimal(
       cryptos: cryptos,
       btcKRWPrice: nil
     )
@@ -510,13 +510,13 @@ final class PortfolioCalculatorTests: XCTestCase {
       cryptos: cryptos,
       btcKRWPrice: nil
     )
-    let totalBuyAmount = PortfolioCalculator.totalBuyAmount(
+    let totalBuyAmount = PortfolioCalculator.totalBuyAmountDecimal(
       cryptos: cryptos,
       btcKRWPrice: nil
     )
     let totalProfitRate = PortfolioCalculator.totalProfitRate(
-      totalProfitLoss: totalProfitLoss ?? 0,
-      totalAssetValue: totalAsset ?? 0
+      totalProfitLoss: totalProfitLoss,
+      totalBuyAmount: totalBuyAmount
     )
 
     // 원화 마켓만 있으면 환산 시세가 없어도 기존과 동일하게 합산된다.
@@ -524,7 +524,210 @@ final class PortfolioCalculatorTests: XCTestCase {
     XCTAssertEqual(totalProfitLoss, 100)
     XCTAssertEqual(totalEvaluationPrice, 1_700)
     XCTAssertEqual(totalBuyAmount, 1_600)
-    XCTAssertEqual(totalProfitRate, 5)
+    XCTAssertEqual(totalProfitRate, 6.25)
+  }
+
+  func testTotalProfitRateUsesPurchaseAmountForReportedLoss() throws {
+    // 보유 원가와 평가금액이 제보 사례와 같은 현물 자산이다.
+    let holdings = [makeCrypto(evaluationPrice: 660_000_000, evaluationProfitLoss: -330_000_000, buyAmount: 990_000_000)]
+    // 잔고와 무관하게 보유 원가와 평가손익만으로 수익률을 계산한다.
+    let profit = PortfolioCalculator.totalEvaluationProfitLossDecimal(cryptos: holdings, btcKRWPrice: nil)
+    // 수익률의 분모로 사용할 보유 원가의 합계다.
+    let purchase = PortfolioCalculator.totalBuyAmountDecimal(cryptos: holdings, btcKRWPrice: nil)
+    // 두 화면이 표시 자릿수를 적용하기 전의 손실률이다.
+    let rate = try XCTUnwrap(PortfolioCalculator.totalProfitRate(
+      totalProfitLoss: profit,
+      totalBuyAmount: purchase
+    ))
+    XCTAssertEqual(rate, -100.0 / 3.0, accuracy: 0.000001)
+  }
+
+  func testTotalProfitRateDistinguishesZeroPurchaseAmountFromMissingValues() {
+    XCTAssertEqual(PortfolioCalculator.totalProfitRate(totalProfitLoss: 100, totalBuyAmount: 0), 0)
+    XCTAssertEqual(PortfolioCalculator.totalProfitRate(totalProfitLoss: 0, totalBuyAmount: 0), 0)
+    XCTAssertNil(PortfolioCalculator.totalProfitRate(totalProfitLoss: nil, totalBuyAmount: 0))
+    XCTAssertNil(PortfolioCalculator.totalProfitRate(totalProfitLoss: 0, totalBuyAmount: nil))
+    XCTAssertNil(PortfolioCalculator.totalProfitRate(totalProfitLoss: nil, totalBuyAmount: 100))
+  }
+
+  @MainActor
+  func testSpotSummaryReturnUsesPurchaseAmountOnBothScreensRegardlessOfBalance() throws {
+    // 계좌와 보유 목록만 임시로 교체하고 테스트 후 원본을 복원한다.
+    let keys = [UserDataManager.Keys.pendingInvestmentState, UserDataManager.Keys.userInformationByExchange, UserDataManager.Keys.userCryptoList]
+    // 테스트 계좌의 저장소다.
+    let defaults = UserDefaults.standard
+    // 기존 저장값을 각 키의 순서대로 보관한다.
+    let previousValues = keys.map { defaults.object(forKey: $0) }
+    defer {
+      for (key, value) in zip(keys, previousValues) {
+        if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+      }
+    }
+    defaults.removeObject(forKey: UserDataManager.Keys.pendingInvestmentState)
+    // 두 화면에서 동일한 거래소의 손실 자산을 읽는다.
+    let exchange = ExchangeSelectionStore.currentExchange
+    // 두 화면에 보여줄 평가손실 보유 자산이다.
+    var holding = makeCrypto(evaluationPrice: 660_000_000, evaluationProfitLoss: -330_000_000, buyAmount: 990_000_000)
+    holding.staticData.exchange = exchange
+    holding.dynamicData.exchange = exchange
+    defaults.set(try JSONEncoder().encode([holding]), forKey: UserDataManager.Keys.userCryptoList)
+    func setBalance(_ balance: Double) throws {
+      // 현재 거래소의 잔고만 저장해 수익률 계산에 영향을 주는지 확인한다.
+      let data = try JSONEncoder().encode([exchange.rawValue: MobitUserInformation(userAvailableBalance: balance)])
+      defaults.set(data, forKey: UserDataManager.Keys.userInformationByExchange)
+    }
+    try setBalance(0)
+    // 실제 상단 요약을 구성해 두 화면의 표시값을 검증한다.
+    let useCase = DelistingMarketFixtureUseCase()
+    // 메인 화면의 외부 이벤트를 차단한다.
+    let mainReactor = MainReactor(mainUseCase: useCase)
+    mainReactor.isStubEnabled = true
+    // 현물 보유 탭의 요약 화면이다.
+    let main = MainViewController(reactor: mainReactor, networkAvailability: .empty())
+    main.loadViewIfNeeded()
+    // 투자내역의 보유 상태를 테스트에서 직접 전달한다.
+    let investReactor = InvestReactor(mainUseCase: useCase)
+    investReactor.isStubEnabled = true
+    // 현물 투자내역의 요약 화면이다.
+    let investment = InvestmentViewController(reactor: investReactor)
+    investment.loadViewIfNeeded()
+    defer {
+      main.disposeBag = DisposeBag()
+      investment.disposeBag = DisposeBag()
+    }
+    func descendants(_ view: UIView) -> [UIView] {
+      [view] + view.subviews.flatMap(descendants)
+    }
+    // 메인 요약의 제목과 값은 동일한 행에 배치된다.
+    let row = try XCTUnwrap(descendants(main.view).compactMap { $0 as? UIStackView }.first {
+      ($0.arrangedSubviews.first as? UILabel)?.text == "수익률"
+    })
+    // 메인에서 실제로 표시하는 수익률 값이다.
+    let mainRate = try XCTUnwrap(row.arrangedSubviews.last as? UILabel)
+    investment.updateTotalDatas(cryptos: [holding])
+    XCTAssertEqual(mainRate.text, "-33.333 %")
+    XCTAssertEqual(investment.totalProfitRate.text, "-33.3334%")
+    // 주문가능 잔고가 달라져도 보유 코인의 수익률은 바뀌지 않는다.
+    try setBalance(330_000_000)
+    main.viewWillAppear(false)
+    investment.updateTotalDatas(cryptos: [holding])
+    XCTAssertEqual(mainRate.text, "-33.333 %")
+    XCTAssertEqual(investment.totalProfitRate.text, "-33.3334%")
+    // 평가이익이 있어도 실제 총매수금액이 0원이면 두 화면 모두 수익률을 0%로 표시한다.
+    holding.staticData.costBasisKRW = 0
+    holding.staticData.buyAmount = 0
+    holding.staticData.averageBuyPrice = 0
+    defaults.set(try JSONEncoder().encode([holding]), forKey: UserDataManager.Keys.userCryptoList)
+    main.viewWillAppear(false)
+    investment.updateTotalDatas(cryptos: [holding])
+    XCTAssertEqual(mainRate.text, "0 %")
+    XCTAssertEqual(investment.totalProfitRate.text, "0%")
+    XCTAssertEqual(investment.totalEvalProfitLoss.text, "+660,000,000")
+    // 매수 당시 원화 원가를 알 수 없는 구버전 BTC 마켓 보유분은 미확인 상태를 표시한다.
+    var legacyHolding = makeCrypto(evaluationPrice: 12, evaluationProfitLoss: 0, buyAmount: 12, marketName: "ETH/BTC")
+    legacyHolding.staticData.exchange = exchange
+    legacyHolding.dynamicData.exchange = exchange
+    defaults.set(try JSONEncoder().encode([legacyHolding]), forKey: UserDataManager.Keys.userCryptoList)
+    main.viewWillAppear(false)
+    investment.updateTotalDatas(cryptos: [legacyHolding])
+    XCTAssertEqual(mainRate.text, "-")
+    XCTAssertEqual(investment.totalProfitRate.text, "-")
+    defaults.set(try JSONEncoder().encode([CryptoTransactionDataModel]()), forKey: UserDataManager.Keys.userCryptoList)
+    main.viewWillAppear(false)
+    investment.updateTotalDatas(cryptos: [])
+    XCTAssertEqual(mainRate.text, "0 %")
+    XCTAssertEqual(investment.totalProfitRate.text, "0%")
+  }
+
+  @MainActor
+  func testLegacyBTCSettlementNoticeDisplaysFullMessageAndOneConfirmButton() throws {
+    // 모의 보유분을 표시한 뒤 기존 저장값과 보유 목록 구독을 복구한다.
+    let defaults = UserDefaults.standard
+    // 중단된 저장 작업이 테스트 보유분을 덮어쓰지 않도록 함께 격리한다.
+    let keys = [UserDataManager.Keys.pendingInvestmentState, UserDataManager.Keys.userCryptoList]
+    // 각 저장 키의 원래 값은 테스트가 끝날 때 되돌린다.
+    let previousValues = keys.map { defaults.object(forKey: $0) }
+    defer {
+      for (key, value) in zip(keys, previousValues) {
+        if let value { defaults.set(value, forKey: key) } else { defaults.removeObject(forKey: key) }
+      }
+      UserDataManager.publishCurrentHoldings()
+    }
+    defaults.removeObject(forKey: UserDataManager.Keys.pendingInvestmentState)
+    // 같은 거래소·마켓의 구버전 보유 두 건을 별도 식별자로 보존한다.
+    let holdings = [0.03, 0.04].map { price in
+      // 선택한 거래소에서 동일 마켓의 시세를 받도록 보유분의 거래소를 맞춘다.
+      var holding = makeCrypto(evaluationPrice: price, evaluationProfitLoss: 0, buyAmount: price, marketName: "ETH/BTC")
+      holding.staticData.exchange = ExchangeSelectionStore.currentExchange
+      holding.dynamicData.exchange = ExchangeSelectionStore.currentExchange
+      return holding
+    }
+    // 코덱이 재생성하는 내부 식별자와 무관하게 저장한 원본 자체가 보존되는지 확인한다.
+    let originalHoldingsData = try JSONEncoder().encode(holdings)
+    defaults.set(originalHoldingsData, forKey: UserDataManager.Keys.userCryptoList)
+    // 실제 메인 화면에서 시세 목록을 받는 시점만 직접 제어한다.
+    let reactor = MainReactor(mainUseCase: DelistingMarketFixtureUseCase())
+    reactor.isStubEnabled = true
+    // 모달을 표시하는 메인 화면의 외부 네트워크는 차단한다.
+    let main = MainViewController(reactor: reactor, networkAvailability: .empty())
+    // 작은 아이폰 너비에서 제목, 본문, 버튼이 모두 들어가는지 확인한다.
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 375, height: 812))
+    window.overrideUserInterfaceStyle = .light
+    window.rootViewController = main
+    window.makeKeyAndVisible()
+    defer {
+      main.disposeBag = DisposeBag()
+      main.dismiss(animated: false)
+      window.isHidden = true
+      window.rootViewController = nil
+    }
+    // 첫 시세 목록이 도착하면 메인 화면이 보유분을 확인하고 안내를 띄운다.
+    var state = reactor.initialState
+    state.totalCryptoList = [
+      CryptoCellInfo(cryptoName: "비트코인", market: "BTC/KRW", tradePrice: 100_000_000),
+      CryptoCellInfo(cryptoName: "이더리움", market: "ETH/BTC", tradePrice: 0.05)
+    ]
+    reactor.stub.state.value = state
+    // 표시 애니메이션까지 끝난 상태에서 화면 전체를 검증한다.
+    let presented = expectation(for: NSPredicate { _, _ in
+      guard let alert = main.presentedViewController as? MobitAlertViewController else { return false }
+      return !alert.isBeingPresented && alert.viewIfLoaded?.window != nil
+    }, evaluatedWith: nil)
+    wait(for: [presented], timeout: 5)
+    // 운영 화면이 실제로 띄운 안내창의 레이블과 버튼을 검사한다.
+    let alert = try XCTUnwrap(main.presentedViewController as? MobitAlertViewController)
+    window.layoutIfNeeded()
+    XCTAssertEqual(defaults.data(forKey: UserDataManager.Keys.userCryptoList), originalHoldingsData)
+    XCTAssertEqual(alert.titleLabel.text, FuturesText.text("legacy_btc_settlement_title"))
+    XCTAssertEqual(alert.contentLabel.text, FuturesText.text("legacy_btc_settlement_message"))
+    XCTAssertEqual(alert.confirmButton.configuration?.title, FuturesText.text("common_confirm"))
+    XCTAssertEqual(alert.buttonStackView.arrangedSubviews.compactMap { $0 as? UIButton }.filter { !$0.isHidden }, [alert.confirmButton])
+    // 실행 언어와 무관하게 승인한 한국어 안내 원문을 검사한다.
+    let koreanMessage = NSLocalizedString("legacy_btc_settlement_message", tableName: "Localizable(KO)", bundle: .main, comment: "")
+    XCTAssertEqual(koreanMessage, """
+    이전 버전에서 BTC 마켓 코인을 매수한 일부 사용자의 보유 수량이 잘못 계산되었습니다.
+
+    현재는 BTC 시세를 반영하도록 수정되었습니다.
+
+    확인을 누르면 기존 보유 코인을 최신 체결가로 정산해 원화 잔고로 돌려드립니다.
+
+    이용에 불편을 드려 죄송합니다.
+    """)
+    for label in [try XCTUnwrap(alert.titleLabel), try XCTUnwrap(alert.contentLabel)] {
+      XCTAssertFalse(label.isHidden)
+      XCTAssertGreaterThan(label.bounds.width, 0)
+      XCTAssertGreaterThanOrEqual(
+        label.bounds.height + 1,
+        label.sizeThatFits(CGSize(width: label.bounds.width, height: .greatestFiniteMagnitude)).height
+      )
+      XCTAssertTrue(window.bounds.contains(label.convert(label.bounds, to: window)))
+    }
+    XCTAssertTrue(window.bounds.contains(alert.confirmButton.convert(alert.confirmButton.bounds, to: window)))
+    // 검사한 윈도우를 그대로 첨부해 최신 문구와 줄바꿈을 함께 확인한다.
+    let capture = XCTAttachment(image: UIGraphicsImageRenderer(bounds: window.bounds).image { window.layer.render(in: $0.cgContext) })
+    capture.name = "Legacy-BTC-Settlement-Notice"
+    capture.lifetime = .keepAlways
+    add(capture)
   }
 
   func testPortfolioTotalsConvertBTCMarketHoldingToKRW() {
@@ -876,12 +1079,14 @@ final class PortfolioCalculatorTests: XCTestCase {
 
   @MainActor
   func testUnsupportedInvestmentButtonOpensExistingConfirmationAndCancelKeepsAssets() throws {
-    // 실시간 시세가 들어오지 않는 종목으로 정산 취소에 따른 변경만 검사한다.
+    // 실제 시세 구독이 테스트 보유분을 갱신하지 않도록 고유한 마켓을 사용한다.
+    let testMarket = "TEST\(UUID().uuidString.replacingOccurrences(of: "-", with: ""))/KRW"
+    // 지원이 종료된 보유 종목을 실제 목록의 diffable 데이터로 전달한다.
     var crypto = makeCrypto(
       evaluationPrice: 5_340,
       evaluationProfitLoss: 340,
       buyAmount: 5_000,
-      marketName: "ZZQATEST/KRW",
+      marketName: testMarket,
       costBasisKRW: 5_000
     )
     crypto.staticData.exchange = ExchangeSelectionStore.currentExchange
@@ -920,9 +1125,14 @@ final class PortfolioCalculatorTests: XCTestCase {
     let cell = try XCTUnwrap(controller.transactionTableview.visibleCells.first as? InvestmentTableViewCell)
     XCTAssertFalse(cell.unsupportedOverlayView.isHidden)
     // 취소 전의 저장 자산을 보존해 정산이 발생하지 않았는지 확인한다.
-    let originalHoldings = UserDefaults.standard.data(forKey: UserDataManager.Keys.userCryptoList)
+    let originalHoldingsData = try XCTUnwrap(UserDefaults.standard.data(forKey: UserDataManager.Keys.userCryptoList))
+    // JSON 키 순서는 저장할 때마다 바뀔 수 있어 실제 필드를 비교한다.
+    let originalHoldings = try XCTUnwrap(JSONSerialization.jsonObject(with: originalHoldingsData) as? NSArray)
     // 취소 전의 원화 주문 가능 잔고다.
     let originalBalance = UserDataManager.userInformation?.userAvailableBalance
+    // 취소로 체결·보유 거래·실현손익 내역이 추가되지 않아야 한다.
+    let historyKeys = [UserDataManager.Keys.userTransactionList, UserDataManager.Keys.userValidTransactionList, UserDataManager.Keys.userPNLHistory]
+    let originalHistories = historyKeys.map { UserDefaults.standard.data(forKey: $0) }
 
     cell.unsupportedSettlementButton.sendActions(for: .touchUpInside)
     // 정산은 기존 확인창에서 사용자가 동의한 뒤에만 실행한다.
@@ -936,8 +1146,11 @@ final class PortfolioCalculatorTests: XCTestCase {
       controller.presentedViewController == nil
     }, evaluatedWith: nil)
     wait(for: [alertClosed], timeout: 5)
-    XCTAssertEqual(UserDefaults.standard.data(forKey: UserDataManager.Keys.userCryptoList), originalHoldings)
+    let currentHoldingsData = try XCTUnwrap(UserDefaults.standard.data(forKey: UserDataManager.Keys.userCryptoList))
+    let currentHoldings = try XCTUnwrap(JSONSerialization.jsonObject(with: currentHoldingsData) as? NSArray)
+    XCTAssertEqual(currentHoldings, originalHoldings)
     XCTAssertEqual(UserDataManager.userInformation?.userAvailableBalance, originalBalance)
+    XCTAssertEqual(historyKeys.map { UserDefaults.standard.data(forKey: $0) }, originalHistories)
 
     // 마켓이 다시 지원되면 예전 셀의 지연된 버튼 동작도 무시한다.
     let staleCallBack = try XCTUnwrap(cell.unsupportedSettlementCallBack)

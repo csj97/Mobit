@@ -398,12 +398,13 @@ class MainViewController: MobitBaseViewController {
     updateLoadingIndicator()
     self.requestMainNativeAdIfNeeded()
     if !reactor.currentState.totalCryptoList.isEmpty {
-      presentLegacyBTCSettlementAlertIfNeeded()
+      presentLegacyBTCSettlementAlertIfNeeded(markets: reactor.currentState.totalCryptoList)
     }
   }
   
   override func viewWillDisappear(_ animated: Bool) {
     super.viewWillDisappear(animated)
+    hasCheckedLegacyBTCSettlement = false
     isMainVisible = false
     stopLoadingIndicatorWait()
     hideLoadingIndicator()
@@ -541,19 +542,13 @@ class MainViewController: MobitBaseViewController {
       return
     }
     let holdings = cryptos.filter { $0.staticData.exchange == currentExchange }
-	let availableBalance = UserDataManager.userInformation?.userAvailableBalance ?? 0
 	// BTC 마켓 보유분은 BTC 단위로 기록되므로 합산 전에 원화로 환산한다.
 	let btcKRWPrice = AppDataManager.shared.lastBTCKRWPrice()
-	let totalBalance = PortfolioCalculator.totalAssetValue(
-	  availableBalance: availableBalance,
+	let totalBuyAmount = PortfolioCalculator.totalBuyAmountDecimal(
 	  cryptos: holdings,
 	  btcKRWPrice: btcKRWPrice
 	)
-	let totalBuyAmount = PortfolioCalculator.totalBuyAmount(
-	  cryptos: holdings,
-	  btcKRWPrice: btcKRWPrice
-	)
-	let totalProfitLoss = PortfolioCalculator.totalEvaluationProfitLoss(
+	let totalProfitLoss = PortfolioCalculator.totalEvaluationProfitLossDecimal(
 	  cryptos: holdings,
 	  btcKRWPrice: btcKRWPrice
 	)
@@ -561,22 +556,19 @@ class MainViewController: MobitBaseViewController {
 	  cryptos: holdings,
 	  btcKRWPrice: btcKRWPrice
 	)
-	let totalProfitRate: Double? = {
-	  guard let totalProfitLoss, let totalBalance else { return nil }
-	  return PortfolioCalculator.totalProfitRate(
-		totalProfitLoss: totalProfitLoss,
-		totalAssetValue: totalBalance
-	  )
-	}()
+	let totalProfitRate = PortfolioCalculator.totalProfitRate(
+	  totalProfitLoss: totalProfitLoss,
+	  totalBuyAmount: totalBuyAmount
+	)
 
-	self.totalBalanceLabel.attributedText = self.attributedPortfolioKRW(totalBuyAmount)
+	self.totalBalanceLabel.attributedText = self.attributedPortfolioKRW(totalBuyAmount.map(PortfolioCalculator.double))
 	self.profitLossValueLabel.attributedText = self.attributedPortfolioKRW(
-	  totalProfitLoss,
+	  totalProfitLoss.map(PortfolioCalculator.double),
 	  formatter: { self.formattedSignedKRW($0, includeUnit: false) }
 	)
 	self.evaluationPriceValueLabel.attributedText = self.attributedPortfolioKRW(totalEvaluationPrice)
 	self.profitRateValueLabel.text = totalProfitRate.map { self.formattedSignedPercent($0) } ?? "-"
-	self.profitLossValueLabel.textColor = self.portfolioValueColor(totalProfitLoss ?? 0)
+	self.profitLossValueLabel.textColor = self.portfolioValueColor(totalProfitLoss.map(PortfolioCalculator.double) ?? 0)
 	self.profitRateValueLabel.textColor = self.portfolioValueColor(totalProfitRate ?? 0)
   }
 
@@ -1072,7 +1064,7 @@ private extension MainViewController {
 	case .upbit:
 	  return "업비트"
 	case .bithumb:
-	  return "빗썸(Beta)"
+	  return "빗썸"
 	case .binance:
 	  return "Binance"
 	case .okx:
@@ -1229,11 +1221,20 @@ extension MainViewController {
     self.present(popup, animated: true)
   }
 
-  private func presentLegacyBTCSettlementAlertIfNeeded() {
+  // 현재 거래소 목록에서 확인된 종목만 최신 체결가로 구형 BTC 보상을 요청한다.
+  private func listedPairsForLegacySettlement(in markets: [CryptoCellInfo]) -> Set<ExchangePairID> {
+    Set(markets.map {
+      ExchangeMarketCodeConverter.pairID(fromDisplayMarket: $0.market, exchange: reactor.exchange)
+    })
+  }
+
+  private func presentLegacyBTCSettlementAlertIfNeeded(markets: [CryptoCellInfo]) {
     guard futuresReactor == nil, !hasCheckedLegacyBTCSettlement,
           view.window != nil,
           presentedViewController == nil else { return }
-    guard let legacyHoldings = UserDataManager.legacyBTCMarketHoldings() else { return }
+    // 안내와 확인 버튼은 같은 목록을 사용하고 지급 직전에 거래소에서 다시 확인한다.
+    let listedPairs = listedPairsForLegacySettlement(in: markets)
+    guard let legacyHoldings = UserDataManager.legacyBTCMarketHoldings(in: listedPairs) else { return }
     guard !legacyHoldings.isEmpty else {
       hasCheckedLegacyBTCSettlement = true
       return
@@ -1241,23 +1242,28 @@ extension MainViewController {
 
     hasCheckedLegacyBTCSettlement = true
 
-	let message = """
-	이전 버전에서 BTC 마켓 코인을 매수한 일부 사용자의 보유 수량이 잘못 계산되었습니다.
-
-	현재는 BTC 시세를 반영하도록 수정되었습니다.
-
-	확인을 누르면 기존 보유 코인을 현재 평가금액만큼 원화 잔고로 돌려드립니다.
-
-	이용에 불편을 드려 죄송합니다.
-	"""
-
     show(
       alertType: .onlyConfirm,
-      title: "BTC 마켓 보유 내역 안내",
-      content: message
+      title: FuturesText.text("legacy_btc_settlement_title"),
+      content: FuturesText.text("legacy_btc_settlement_message")
     ) { [weak self] confirmed in
-      guard confirmed else { return }
-      self?.reactor.action.onNext(.settleLegacyBTCMarketHoldings)
+      guard let self, confirmed else { return }
+      self.reactor.action.onNext(.settleLegacyBTCMarketHoldings(listedPairs: listedPairs))
+    }
+  }
+
+  private func showLegacyBTCSettlementRetry(message: String) {
+    guard viewIfLoaded?.window != nil, isMainVisible else { return }
+    show(
+      alertType: .canCancel,
+      title: FuturesText.text("common_notice"),
+      content: message,
+      confirmTitle: FuturesText.text("data_retry")
+    ) { [weak self] confirmed in
+      guard let self, confirmed else { return }
+      // 재시도는 현재 표시 중인 마켓에서 시작한다.
+      let listedPairs = self.listedPairsForLegacySettlement(in: self.reactor.currentState.totalCryptoList)
+      self.reactor.action.onNext(.settleLegacyBTCMarketHoldings(listedPairs: listedPairs))
     }
   }
 }
@@ -1290,7 +1296,7 @@ extension MainViewController: View {
 		self.refreshDisplayedList(totalList: totalList)
 
         if !totalList.isEmpty {
-          self.presentLegacyBTCSettlementAlertIfNeeded()
+          self.presentLegacyBTCSettlementAlertIfNeeded(markets: totalList)
         }
 	  })
 	  .disposed(by: self.disposeBag)
@@ -1356,19 +1362,19 @@ extension MainViewController: View {
           break
         case .loading:
           self.updateLoadingIndicator()
-        case .completed:
+        case .completed(let remainingHoldingCount):
           self.updateLoadingIndicator()
           self.reactor.action.onNext(.loadUserCryptos)
           self.updatePortfolioSummary()
           if self.selectedTab == .hold { self.refreshDisplayedList() }
+          if remainingHoldingCount > 0 {
+            self.showLegacyBTCSettlementRetry(
+              message: String(format: FuturesText.text("legacy_btc_settlement_remaining"), remainingHoldingCount)
+            )
+          }
         case .failed(let message):
           self.updateLoadingIndicator()
-          self.show(
-            alertType: .onlyConfirm,
-            title: "안내",
-            content: message,
-            callBack: nil
-          )
+          self.showLegacyBTCSettlementRetry(message: message)
         }
       })
       .disposed(by: self.disposeBag)
@@ -1784,17 +1790,14 @@ extension MainViewController: View {
     // 시세 반영 전후의 보유 목록을 비교해 변경분이 있을 때만 저장한다.
     var userCryptoList = storedHoldings
 
-	// pairID -> index 맵 (탐색 O(1))
-	// 거래소가 다르면 같은 marketName(예: "ETH/KRW")이 공존하므로 거래소를 포함한 pairID를 키로 쓴다.
-	let indexByPairID = Dictionary(
-	  uniqueKeysWithValues: userCryptoList.enumerated().map { ($1.staticData.exchangePairID, $0) }
-	)
+	// 같은 거래소·마켓에 보유 건이 중복된 구버전 기록은 시세 갱신에서도 보존한다.
+	let indicesByPairID = Dictionary(grouping: storedHoldings.indices) { storedHoldings[$0].staticData.exchangePairID }
 
 	for cell in cellInfos {
 	  // 시세를 요청한 거래소와 동일한 보유분에만 저장한다.
 	  let pairID = ExchangeMarketCodeConverter.pairID(fromDisplayMarket: cell.market, exchange: reactor.exchange)
 	  guard let currentPrice = cell.tradePrice, currentPrice.isFinite, currentPrice > 0,
-			let idx = indexByPairID[pairID] else { continue }
+			let indices = indicesByPairID[pairID], indices.count == 1, let idx = indices.first else { continue }
 
 	  let avg = userCryptoList[idx].staticData.averageBuyPrice
 	  let qty = userCryptoList[idx].staticData.holdingQuantity

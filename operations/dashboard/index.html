@@ -1,0 +1,15 @@
+<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>모의비트 운영 대시보드</title><link rel="icon" href="/icon.png"><link rel="stylesheet" href="/dashboard.css"><script defer src="/dashboard.js"></script></head><body>
+<header><div class="brand"><img src="/icon.png" alt=""><b>MOBIT</b><span>운영 콘솔</span></div><div class="commands"><button id="connect">데이터 연결</button><button id="reload">새로고침</button></div></header>
+<main><section class="intro"><div><h1>운영 대시보드</h1></div><div class="stamp"><b id="connection">연결 확인 중</b><span id="updated"></span></div></section>
+<p class="warning" id="warning" role="status" hidden></p>
+<section id="cards" class="cards" aria-label="현재 보유자산 알림 현황"></section>
+<section class="panel" id="trends"><div class="heading"><div><h2>일별 추이</h2><p id="metricNote"></p></div><div class="seg" aria-label="조회 기간"><button data-days="7">7일</button><button data-days="30" aria-pressed="true">30일</button></div></div>
+<div class="metrics" id="metrics" aria-label="차트 지표"></div><div class="plot"><canvas id="chart" role="img" aria-label="선택한 지표의 일별 추이. 아래 표에서 정확한 값을 확인할 수 있습니다."></canvas><span id="tooltip" hidden></span></div><details><summary>날짜별 수치 보기</summary><div class="scroll"><table><thead><tr><th>날짜</th><th id="dailyTitle">관측값</th></tr></thead><tbody id="daily"></tbody></table></div></details></section>
+<div class="pair"><section class="panel"><div class="heading"><div><h2>Supabase 사용량</h2><p>모의비트 프로젝트 기준</p></div></div><div id="usage"></div></section>
+<section class="panel"><div class="heading"><div><h2>새벽 4시 DB 정리</h2><p>한국 시간 · 당일 실행</p></div></div><div id="cleanup"></div></section></div>
+<section class="panel"><div class="heading"><div><h2>예약 작업</h2><p id="cronNote">Cron 실행 결과 · 최근 24시간</p></div><a href="https://supabase.com/dashboard/project/bxuirfkxptypevhfnqrx/integrations/cron/jobs" target="_blank" rel="noreferrer">Supabase Cron</a></div><div class="scroll"><table><thead><tr><th>작업</th><th>Cron 일정</th><th>최근 실행 (KST)</th><th>상태</th><th>24시간 실행 / 실패</th></tr></thead><tbody id="jobs"></tbody></table></div></section>
+<section class="panel"><div class="heading"><div><h2>서비스별 처리 현황</h2><p>Cron이 요청을 등록한 이후에 확인할 수 있는 결과</p></div></div><div id="services" class="services"></div></section>
+<footer><span>모의비트 · 로컬 운영 콘솔</span><a href="https://console.firebase.google.com/project/mobit-68833/analytics" target="_blank" rel="noreferrer">Firebase Analytics</a></footer>
+</main>
+<dialog id="settings"><form method="dialog"><button class="close" aria-label="닫기">×</button></form><h2>데이터 연결</h2><p id="setupHint"></p><form id="auth"><label for="token">Supabase Access Token</label><input id="token" type="password" autocomplete="off" required><small>토큰은 이 Mac의 서버 메모리에만 보관합니다.</small><button class="primary">Supabase 연결</button></form><p id="feedback" role="status"></p><hr><h3>푸시 열람 추이</h3><p id="gaHint"></p><a href="https://analytics.google.com/analytics/web/#/p495693742/reports" target="_blank" rel="noreferrer">모의비트 GA4 보고서</a></dialog>
+</body></html>

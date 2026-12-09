@@ -104,7 +104,6 @@ Swift Package Manager 기반으로 외부 라이브러리를 관리한다.
 - SkeletonView
 - Lottie
 - PinLayout, FlexLayout, Then
-- Swift-JWT
 
 ## 운영 자동화
 

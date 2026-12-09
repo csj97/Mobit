@@ -40,7 +40,10 @@ final class MobitChargeButton: UIButton {
     // 더보기와 같은 계좌 충전용 포인트 컬러를 따른다.
     let fillColor = UIColor.mobitColors(.accountAction).resolvedColor(with: traitCollection)
     // 버튼 높이와 문구 너비를 글자 크기에 맞춰 함께 늘린다.
-    let font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .semibold))
+    let font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(
+      for: .systemFont(ofSize: 15, weight: .semibold),
+      compatibleWith: traitCollection
+    )
     // 현물과 선물의 충전 버튼에 같은 문구와 모서리 형태를 적용한다.
     var style = UIButton.Configuration.plain()
     // 앱이 사용 중인 언어별 문자열 테이블에서 충전 문구를 읽는다.

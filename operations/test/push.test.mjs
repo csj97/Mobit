@@ -150,7 +150,11 @@ test("개인 알림은 거래소·종목명·수익 단계를 표시하고 인�
     messages++;
     return Response.json({ name: "accepted" });
   };
-  for (const id of eventIDs) assert.equal((await sendPush(post(id), settings, send)).status, 200);
+  for (const id of eventIDs) {
+    const receipt = await sendPush(post(id), settings, send);
+    assert.equal(receipt.status, 200);
+    assert.deepEqual(await receipt.json(), { validated: false });
+  }
   assert.equal((await sendPush(post(eventIDs[0]), settings, send)).status, 204);
   assert.equal(messages, cases.length);
   assert.equal(marketRequests, 2);

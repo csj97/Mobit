@@ -91,6 +91,27 @@ final class UserDataManagerTests: XCTestCase {
     XCTAssertTrue(UserDataManager.isFirstLaunch)
   }
 
+  func testInvalidCurrentHoldingDoesNotOverwriteOtherExchangeOrCostBasis() throws {
+    // 정상 빗썸 보유와 손상된 식별자를 함께 저장해 전체 목록의 보존을 확인한다.
+    let original = Data(#"""
+      [{"identifier":"00000000-0000-4000-8000-000000000001",
+        "staticData":{"exchange":"bithumb","marketName":"ETH/BTC","cryptoName":"이더리움",
+          "holdingQuantity":2,"averageBuyPrice":0.05,"buyAmount":0.1,"costBasisKRW":100000},
+        "dynamicData":{"exchange":"bithumb","marketName":"ETH/BTC","profitRate":10,
+          "evaluationProfitLoss":0.01,"evaluationPrice":0.11}},
+       {"identifier":"invalid-uuid",
+        "staticData":{"exchange":"upbit","marketName":"BTC/KRW","holdingQuantity":1,
+          "averageBuyPrice":100,"buyAmount":100},
+        "dynamicData":{"exchange":"upbit","marketName":"BTC/KRW","profitRate":0,
+          "evaluationProfitLoss":0,"evaluationPrice":100}}]
+      """#.utf8)
+    UserDefaults.standard.set(original, forKey: UserDataManager.Keys.userCryptoList)
+
+    XCTAssertNil(UserDataManager.userCryptoList)
+    XCTAssertThrowsError(try UserDataManager.performAtomicInvestmentUpdate {})
+    XCTAssertEqual(UserDefaults.standard.data(forKey: UserDataManager.Keys.userCryptoList), original)
+  }
+
   func testInvalidInitialBalanceDoesNotConsumeGrant() {
     for value in [Double.nan, Double.infinity, -1, 0] {
       XCTAssertFalse(UserDataManager.seedInitialUserInformationIfNeeded(initialBalance: value))
@@ -294,7 +315,7 @@ final class UserDataManagerTests: XCTestCase {
     XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .upbit), 123)
   }
 
-  func testLegacyBTCSettlementRestoresCurrentDisplayedValueAndKeepsNormalHoldings() throws {
+  func testLegacyBTCSettlementUsesLatestQuoteAndKeepsNormalHoldings() throws {
     UserDataManager.resetInvestmentData(availableBalance: 10_000)
     UserDataManager.updateUserInformation(
       MobitUserInformation(userAvailableBalance: 5_000),
@@ -305,14 +326,14 @@ final class UserDataManagerTests: XCTestCase {
       exchange: .upbit,
       quantity: 2_500_000_000,
       buyAmount: 87_500,
-      evaluationPrice: 100_000
+      evaluationPrice: 123_456
     )
     let legacyBithumb = makeTransaction(
       market: "SOL/BTC",
       exchange: .bithumb,
       quantity: 1_000_000_000,
       buyAmount: 15_000,
-      evaluationPrice: 20_000
+      evaluationPrice: 34_567
     )
     let legacyKRW = makeTransaction(market: "BTC/KRW", buyAmount: 100)
     let normalBTC = makeTransaction(
@@ -341,10 +362,20 @@ final class UserDataManagerTests: XCTestCase {
       )
     }
 
-    let result = try UserDataManager.settleLegacyBTCMarketHoldings()
+    // 구버전 평가 정책에 사용할 최신 체결 시각이다.
+    let quoteTime = TradeTimestampFormatter.timestamp(from: Date())
+    // BTC 호가 숫자를 원화처럼 사용한 구버전 평가 정책을 확인한다.
+    let result = try UserDataManager.settleLegacyBTCMarketHoldings(
+      expectedHoldings: [legacyUpbit, legacyBithumb],
+      quotes: [
+        legacyUpbit.staticData.exchangePairID: .init(price: 0.00004, tradeTimestamp: quoteTime),
+        legacyBithumb.staticData.exchangePairID: .init(price: 0.00002, tradeTimestamp: quoteTime)
+      ]
+    )
 
     XCTAssertEqual(result.restoredKRWByExchange[.upbit], 100_000)
     XCTAssertEqual(result.restoredKRWByExchange[.bithumb], 20_000)
+    XCTAssertEqual(result.remainingHoldingCount, 0)
     XCTAssertEqual(UserDataManager.userInformation(for: .upbit)?.userAvailableBalance, 110_000)
     XCTAssertEqual(UserDataManager.userInformation(for: .bithumb)?.userAvailableBalance, 25_000)
     XCTAssertEqual(
@@ -394,7 +425,13 @@ final class UserDataManagerTests: XCTestCase {
       forKey: UserDataManager.Keys.userPNLHistory
     )
 
-    let result = try UserDataManager.settleLegacyBTCMarketHoldings()
+    // 정산에 사용할 최신 체결 시각이다.
+    let quoteTime = TradeTimestampFormatter.timestamp(from: Date())
+    // 구버전 null 저장값을 복구한 정산 결과다.
+    let result = try UserDataManager.settleLegacyBTCMarketHoldings(
+      expectedHoldings: [legacy],
+      quotes: [legacy.staticData.exchangePairID: .init(price: 0.00004, tradeTimestamp: quoteTime)]
+    )
 
     XCTAssertEqual(result.restoredKRWByExchange[.upbit], 100_000)
     XCTAssertEqual(UserDataManager.userInformation(for: .upbit)?.userAvailableBalance, 110_000)
@@ -417,29 +454,224 @@ final class UserDataManagerTests: XCTestCase {
     XCTAssertEqual(UserDataManager.userPNLHistory?.count, 0)
   }
 
-  func testLegacyBTCSettlementRollsBackWhenDisplayedEvaluationIsInvalid() {
-    UserDataManager.resetInvestmentData(availableBalance: 10_000)
-    let legacy = makeTransaction(
-      market: "ETH/BTC",
-      quantity: 2_500_000_000,
-      buyAmount: 87_500,
-      evaluationPrice: -1
-    )
-    UserDataManager.userCryptoList = [legacy]
+  func testLegacyBTCSettlementKeepsLedgerUnchangedWhenNoHoldingCanBePaid() throws {
+    XCTAssertTrue(UserDataManager.resetInvestmentData(availableBalance: 10_000))
+    // 과거 평가액이 있어도 검증된 최신 체결가로만 지급한다.
+    let holding = makeTransaction(market: "ETH/BTC", quantity: 100, evaluationPrice: 500)
+    UserDataManager.userCryptoList = [holding]
+    // 변경 없이 보류되는 경우 전체 원장의 원본 바이트가 유지돼야 한다.
+    let keys = [
+      UserDataManager.Keys.userCryptoList, UserDataManager.Keys.userTransactionList,
+      UserDataManager.Keys.userValidTransactionList, UserDataManager.Keys.userPNLHistory,
+      UserDataManager.Keys.userInformationByExchange, UserDataManager.Keys.pendingInvestmentState
+    ]
+    // 시세 유효 기간 경계를 고정한다.
+    let now = Date()
+    // 오류 응답의 체결 시각을 같은 기준으로 만든다.
+    let timestamp = TradeTimestampFormatter.timestamp(from: now)
+    // 모든 오류 시세가 같은 보유분에 전달되도록 한다.
+    let pair = holding.staticData.exchangePairID
+    // 원장을 변경하면 안 되는 입력 조합이다.
+    let invalidQuotes: [[ExchangePairID: UserDataManager.LegacyBTCSettlementQuote]] = [
+      [:], [pair: .init(price: 0, tradeTimestamp: timestamp)],
+      [pair: .init(price: .nan, tradeTimestamp: timestamp)],
+      [pair: .init(price: .greatestFiniteMagnitude, tradeTimestamp: timestamp)],
+      [pair: .init(price: 0.00001, tradeTimestamp: timestamp)],
+      [pair: .init(price: 10, tradeTimestamp: timestamp - 301_000)],
+      [pair: .init(price: 10, tradeTimestamp: timestamp + 11_000)]
+    ]
+    // 보류 전후의 잔고와 이력을 바이트 단위로 대조한다.
+    let before = keys.map { UserDefaults.standard.data(forKey: $0) }
+    for quotes in invalidQuotes {
+      // 지급할 수 없는 시세가 잔여 보유분으로 보고되는지 확인한다.
+      let result = try UserDataManager.settleLegacyBTCMarketHoldings(
+        expectedHoldings: [holding],
+        quotes: quotes,
+        now: now
+      )
+      XCTAssertEqual(result.remainingHoldingCount, 1)
+      XCTAssertTrue(result.restoredKRWByExchange.isEmpty)
+      XCTAssertEqual(keys.map { UserDefaults.standard.data(forKey: $0) }, before)
+    }
 
-    XCTAssertThrowsError(
-      try UserDataManager.settleLegacyBTCMarketHoldings()
+    // 조회 이후 같은 UUID의 수량이 달라진 경우를 재현한다.
+    var previous = holding
+    previous.staticData.holdingQuantity += 1
+    // 매도 후 같은 종목을 재매수하면 UUID가 달라진다.
+    let replaced = makeTransaction(market: "ETH/BTC", quantity: 100)
+    // 보유분의 정체성 검증에 사용할 정상 체결가다.
+    let valid = [pair: UserDataManager.LegacyBTCSettlementQuote(price: 10, tradeTimestamp: timestamp)]
+    for expected in [[previous], [replaced], [holding, holding], []] {
+      // 현재 보유분이 조회 대상과 정확히 일치해야 정산할 수 있다.
+      let result = try UserDataManager.settleLegacyBTCMarketHoldings(
+        expectedHoldings: expected,
+        quotes: valid,
+        now: now
+      )
+      XCTAssertEqual(result.remainingHoldingCount, expected.isEmpty ? 0 : 1)
+      XCTAssertTrue(result.restoredKRWByExchange.isEmpty)
+      XCTAssertEqual(keys.map { UserDefaults.standard.data(forKey: $0) }, before)
+    }
+
+    // 저장 가능한 잔고 정밀도를 넘으면 실제로 돈을 지급할 수 없으므로 보유분을 유지한다.
+    UserDataManager.updateUserInformation(MobitUserInformation(userAvailableBalance: 1e20), for: .upbit)
+    // 이 조건에서 지급 건이 추가되지 않는지 확인한다.
+    let unpaid = try UserDataManager.settleLegacyBTCMarketHoldings(
+      expectedHoldings: [holding],
+      quotes: valid,
+      now: now
     )
-    XCTAssertEqual(UserDataManager.userCryptoList?.count, 1)
-    XCTAssertEqual(
-      UserDataManager.userCryptoList?.first?.staticData.exchangePairID,
-      legacy.staticData.exchangePairID
+    XCTAssertTrue(unpaid.restoredKRWByExchange.isEmpty)
+    XCTAssertEqual(unpaid.remainingHoldingCount, 1)
+    XCTAssertEqual(UserDataManager.userCryptoList?.map(\.identifier), [holding.identifier])
+    XCTAssertEqual(UserDataManager.userTransactionList, [])
+    XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .upbit), 1e20)
+  }
+
+  func testLegacyBTCSettlementKeepsHoldingsWhoseValidTradesCannotBeSeparated() throws {
+    XCTAssertTrue(UserDataManager.resetInvestmentData(availableBalance: 10_000))
+    // 원화 원가가 없는 구형 보유분이다.
+    let legacy = makeTransaction(market: "ETH/BTC", quantity: 2)
+    // 같은 거래소·마켓에 정상 보유분이 있으면 잔여 매수 이력이 어느 쪽인지 구분할 수 없다.
+    let normal = makeTransaction(market: "ETH/BTC", quantity: 3, costBasisKRW: 300)
+    UserDataManager.userCryptoList = [legacy, normal]
+    // 같은 종목의 유효 매수 이력을 하나로 저장하는 기존 형식이다.
+    let lots = ValidTransactionInfo(
+      marketName: "ETH/BTC",
+      transaction: [.init(orderType: .bid, quantity: 5, buyPrice: 100)]
     )
-    XCTAssertEqual(
-      UserDataManager.userCryptoList?.first?.staticData.holdingQuantity,
-      legacy.staticData.holdingQuantity
+    UserDataManager.userValidTransactionList = [lots]
+    // 좋은 시세가 있어도 소유권이 모호한 이력을 삭제하면 안 된다.
+    let quote = UserDataManager.LegacyBTCSettlementQuote(
+      price: 50,
+      tradeTimestamp: TradeTimestampFormatter.timestamp(from: Date())
     )
-    XCTAssertEqual(UserDataManager.userInformation(for: .upbit)?.userAvailableBalance, 10_000)
+    // 정산이 보류된 중복 종목 수다.
+    let result = try UserDataManager.settleLegacyBTCMarketHoldings(
+      expectedHoldings: [legacy],
+      quotes: [legacy.staticData.exchangePairID: quote]
+    )
+    XCTAssertEqual(result.remainingHoldingCount, 1)
+    XCTAssertTrue(result.restoredKRWByExchange.isEmpty)
+    XCTAssertEqual(UserDataManager.userCryptoList?.map(\.identifier), [legacy.identifier, normal.identifier])
+    XCTAssertEqual(UserDataManager.userValidTransactionList, [lots])
+    XCTAssertEqual(UserDataManager.userTransactionList, [])
+    XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .upbit), 10_000)
+  }
+
+  func testPartialLegacyBTCSettlementPreservesLedgersAndRetriesOnlyRemainingHolding() throws {
+    XCTAssertTrue(UserDataManager.resetInvestmentData(availableBalance: 10_000))
+    UserDataManager.updateUserInformation(MobitUserInformation(userAvailableBalance: 5_000), for: .bithumb)
+    // 동일 종목의 양 거래소 보유분을 별도로 정산한다.
+    let first = makeTransaction(market: "ETH/BTC", quantity: 2)
+    // 빗썸 시세만 실패했다가 다음 요청에서 정상화된다.
+    let second = makeTransaction(market: "ETH/BTC", exchange: .bithumb, quantity: 3)
+    // 정상 보유분의 원가와 거래 이력이 보존되는지 확인한다.
+    let normal = makeTransaction(market: "SOL/BTC", quantity: 10, costBasisKRW: 15_000)
+    UserDataManager.userCryptoList = [first, second, normal]
+    // 정산 데이터와 구별되는 기존 사용자 매수 내역이다.
+    let trades = [first, second, normal].map {
+      TransactionInfo(
+        exchange: $0.staticData.exchange,
+        marketName: $0.staticData.marketName,
+        orderType: .bid,
+        executedTimestamp: 1_600_000_000_000,
+        executedPrice: 100,
+        executedQuantity: $0.staticData.holdingQuantity,
+        executedAmount: $0.staticData.holdingQuantity * 100
+      )
+    }
+    UserDataManager.userTransactionList = trades
+    // 각 보유분의 잔여 매수 내역도 계좌별로 분리돼야 한다.
+    let validTrades = trades.map {
+      ValidTransactionInfo(
+        exchange: $0.exchange,
+        marketName: $0.marketName,
+        transaction: [.init(orderType: .bid, quantity: $0.executedQuantity, buyPrice: $0.executedPrice)]
+      )
+    }
+    UserDataManager.userValidTransactionList = validTrades
+    UserDataManager.userPNLHistory = [.init(
+      exchange: .upbit,
+      marketName: "ETH/BTC",
+      entryPrice: 1,
+      exitPrice: 3,
+      transactionTimestamp: 1_600_000_000_000,
+      orderQuantity: 1,
+      pnl: 2
+    )]
+    // 원금·정산환율 등 선택 필드까지 포함해 손익 이력을 비교한다.
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = [.sortedKeys]
+    // 검증 대상 실현손익 원본이다.
+    let initialPNL = try encoder.encode(UserDataManager.userPNLHistory)
+    // 첫 요청과 중복 요청을 같은 시점에서 비교한다.
+    let now = Date()
+    // 부분 정산 후에도 원 단위로 실제 지급하는지 확인할 시세다.
+    let quote = UserDataManager.LegacyBTCSettlementQuote(
+      price: 125.25,
+      tradeTimestamp: TradeTimestampFormatter.timestamp(from: now)
+    )
+    // 업비트 체결가만 조회한 첫 정산이다.
+    let partial = try UserDataManager.settleLegacyBTCMarketHoldings(
+      expectedHoldings: [first, second],
+      quotes: [first.staticData.exchangePairID: quote],
+      now: now
+    )
+    XCTAssertEqual(partial.restoredKRWByExchange, [.upbit: 250])
+    XCTAssertEqual(partial.remainingHoldingCount, 1)
+    XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .upbit), 10_250)
+    XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .bithumb), 5_000)
+    XCTAssertEqual(try encoder.encode(UserDataManager.userCryptoList), try encoder.encode([second, normal]))
+    XCTAssertEqual(UserDataManager.userValidTransactionList, [validTrades[1], validTrades[2]])
+    // 사용자가 실제로 주문한 거래를 모두 유지하고 별도로 정산 기록을 남긴다.
+    let afterFirst = try XCTUnwrap(UserDataManager.userTransactionList)
+    XCTAssertEqual(Array(afterFirst.prefix(trades.count)), trades)
+    XCTAssertEqual(afterFirst.count, trades.count + 1)
+    XCTAssertEqual(afterFirst.last?.recordType, .legacyBTCSettlement)
+    XCTAssertEqual(afterFirst.last?.executedPrice, 125.25)
+    XCTAssertEqual(afterFirst.last?.executedAmount, 250)
+    XCTAssertEqual(try encoder.encode(UserDataManager.userPNLHistory), initialPNL)
+
+    // 첫 요청이 그대로 재전송되더라도 금액이나 체결 내역을 중복 반영하면 안 된다.
+    let replay = try UserDataManager.settleLegacyBTCMarketHoldings(
+      expectedHoldings: [first, second],
+      quotes: [first.staticData.exchangePairID: quote],
+      now: now
+    )
+    XCTAssertTrue(replay.restoredKRWByExchange.isEmpty)
+    XCTAssertEqual(replay.remainingHoldingCount, 1)
+    XCTAssertEqual(UserDataManager.userTransactionList, afterFirst)
+    // 이미 처리된 업비트 시세가 다시 전달돼도 빗썸만 정산한다.
+    let bothQuotes = [first.staticData.exchangePairID: quote, second.staticData.exchangePairID: quote]
+    // 다음 시세 조회에서 남은 한 건만 처리한다.
+    let retry = try UserDataManager.settleLegacyBTCMarketHoldings(
+      expectedHoldings: [first, second],
+      quotes: bothQuotes,
+      now: now
+    )
+    XCTAssertEqual(retry.restoredKRWByExchange, [.bithumb: 375])
+    XCTAssertEqual(retry.remainingHoldingCount, 0)
+    // 모든 정산이 끝난 뒤 한 번 더 확인해도 결과는 같다.
+    let duplicate = try UserDataManager.settleLegacyBTCMarketHoldings(
+      expectedHoldings: [first, second],
+      quotes: bothQuotes,
+      now: now
+    )
+    XCTAssertTrue(duplicate.restoredKRWByExchange.isEmpty)
+    XCTAssertEqual(duplicate.remainingHoldingCount, 0)
+    XCTAssertEqual(try encoder.encode(UserDataManager.userCryptoList), try encoder.encode([normal]))
+    XCTAssertEqual(UserDataManager.userValidTransactionList, [validTrades[2]])
+    // 양쪽 계좌의 지급액, 기존 이력과 정산 이력 전체를 함께 확인한다.
+    let resultTrades = try XCTUnwrap(UserDataManager.userTransactionList)
+    XCTAssertEqual(Array(resultTrades.prefix(afterFirst.count)), afterFirst)
+    XCTAssertEqual(resultTrades.count, trades.count + 2)
+    XCTAssertEqual(resultTrades.last?.exchange, .bithumb)
+    XCTAssertEqual(resultTrades.last?.executedAmount, 375)
+    XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .upbit), 10_250)
+    XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .bithumb), 5_375)
+    XCTAssertEqual(try encoder.encode(UserDataManager.userPNLHistory), initialPNL)
+    XCTAssertNil(UserDefaults.standard.object(forKey: UserDataManager.Keys.pendingInvestmentState))
   }
 
   func testPendingInvestmentSnapshotRecoversEveryStoredComponent() throws {
@@ -568,7 +800,7 @@ final class UserDataManagerTests: XCTestCase {
 
       XCTAssertNil(UserDataManager.userCryptoList)
       XCTAssertThrowsError(try UserDataManager.holdingAlertSnapshots())
-      XCTAssertThrowsError(try UserDataManager.settleLegacyBTCMarketHoldings())
+      XCTAssertThrowsError(try UserDataManager.settleLegacyBTCMarketHoldings(expectedHoldings: [], quotes: [:]))
       XCTAssertThrowsError(try TradeOrderService.executeAsk(
         marketName: market,
         currentPrice: 10_000,

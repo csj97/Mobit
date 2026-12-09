@@ -934,12 +934,81 @@ final class TradeOrderServiceTests: XCTestCase {
     XCTAssertTrue(UserDataManager.userCryptoList?.isEmpty == true)
   }
 
+  func testLegacyBTCDelistingWithSavedPriceRefundsOnlyConfirmedHolding() throws {
+    for exchange in [Exchange.upbit, .bithumb] {
+      ExchangeSelectionStore.currentExchange = exchange
+      XCTAssertTrue(UserDataManager.resetInvestmentData(availableBalance: 10_000))
+      // 저장 시세와 평가액이 일치하고 원화 취득원가만 없는 구형 보유분이다.
+      var holding = makeDelistingHolding(
+        exchange: exchange,
+        marketName: "OLD/BTC",
+        averageBuyPrice: 2,
+        profitLoss: 96.5,
+        costBasisKRW: nil
+      )
+      holding.updateSettlementPriceSnapshot(currentPrice: 3)
+      // 표시 금액과 지급 금액은 모두 원 단위로 절삭한다.
+      let quote = try TradeOrderService.delistingSettlementQuote(for: holding).get()
+      XCTAssertEqual(quote.currency, .krw)
+      XCTAssertEqual(quote.executedAmount, 289)
+      // 같은 종목과 금액이어도 보유 건이 바뀌거나 중복되면 지급을 보류한다.
+      var replacement = holding
+      replacement.identifier = UUID()
+      for holdings in [[replacement], [holding, replacement]] {
+        UserDataManager.userCryptoList = holdings
+        XCTAssertThrowsError(try TradeOrderService.executeDelistingSettlement(
+          marketName: "OLD/BTC",
+          exchange: exchange,
+          expectedQuote: quote
+        ).get())
+        XCTAssertEqual(try UserDataManager.getAvailableBalance(for: exchange), 10_000)
+        XCTAssertEqual(UserDataManager.userCryptoList?.map(\.identifier), holdings.map(\.identifier))
+      }
+      UserDataManager.userCryptoList = [holding]
+      _ = try TradeOrderService.executeDelistingSettlement(
+        marketName: "OLD/BTC",
+        exchange: exchange,
+        expectedQuote: quote
+      ).get()
+      XCTAssertEqual(try UserDataManager.getAvailableBalance(for: exchange), 10_289)
+      XCTAssertEqual(UserDataManager.userTransactionList?.last?.executedAmount, 289)
+      XCTAssertEqual(UserDataManager.userPNLHistory?.count, 0)
+    }
+  }
+
+  func testLegacyBTCRefundKeepsHoldingWhenPayoutCannotBeVerifiedOrCredited() throws {
+    // 1원보다 작은 보상으로 구형 보유분이 소멸하면 안 된다.
+    var holding = makeDelistingHolding(
+      exchange: .upbit,
+      marketName: "OLD/BTC",
+      averageBuyPrice: 0.01,
+      profitLoss: 0,
+      costBasisKRW: nil
+    )
+    XCTAssertEqual(TradeOrderService.delistingSettlementQuote(for: holding).failure, .settlementUnverified)
+    holding.dynamicData.evaluationPrice = 200
+    XCTAssertEqual(TradeOrderService.delistingSettlementQuote(for: holding).failure, .settlementUnverified)
+    holding.dynamicData.evaluationProfitLoss = 199.035
+    UserDataManager.userCryptoList = [holding]
+    UserDataManager.updateUserInformation(MobitUserInformation(userAvailableBalance: 1e20), for: .upbit)
+    // 저장 잔고에 반환액을 정확히 더할 수 없는 경우도 보류한다.
+    let quote = try TradeOrderService.delistingSettlementQuote(for: holding).get()
+    XCTAssertEqual(TradeOrderService.executeDelistingSettlement(
+      marketName: "OLD/BTC",
+      exchange: .upbit,
+      expectedQuote: quote
+    ).failure, .settlementUnverified)
+    XCTAssertEqual(try UserDataManager.getAvailableBalance(for: .upbit), 1e20)
+    XCTAssertEqual(UserDataManager.userCryptoList?.map(\.identifier), [holding.identifier])
+    XCTAssertEqual(UserDataManager.userTransactionList, [])
+  }
+
   private func makeDelistingHolding(
     exchange: Exchange,
     marketName: String,
     averageBuyPrice: Double,
     profitLoss: Double,
-    costBasisKRW: Decimal
+    costBasisKRW: Decimal?
   ) -> CryptoTransactionDataModel {
     // 구형 손익과 같은 수량·평단으로 계산한 저장 평가금액이다.
     var evaluation = PortfolioCalculator.decimal(averageBuyPrice) * PortfolioCalculator.decimal(96.5)

@@ -93,7 +93,10 @@ class MainCoordinator: NSObject, BaseCoordinator, UINavigationControllerDelegate
       sheet.detents = [.medium(), .large()]
       sheet.prefersGrabberVisible = true
     }
+    // 이 시트는 공통 화면 클래스 대신 내비게이션 컨트롤러가 직접 표시한다.
+    let contentWindow = navigationController.viewIfLoaded?.window as? CustomWindow
     self.navigationController.present(infoVC, animated: true)
+    contentWindow?.registerLegacyPresentation(infoVC)
   }
 
   func pushNoticeAppUpdateVC() {
