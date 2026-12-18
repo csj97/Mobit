@@ -9,11 +9,46 @@
   <script defer src="klinecharts-9.8.12.min.js"></script>
   <script defer src="klinecharts-pro-0.1.1.js"></script>
   <script defer src="ko.js"></script>
+  <script defer src="chart-indicators.js"></script>
   <script defer src="chart-layout.js"></script>
+  <script defer src="chart-portfolio.js"></script>
   <script defer src="chart.js"></script>
 </head>
 <body>
   <main id="chart"></main>
+  <template id="indicator-gear-icon">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+      <path d="M10 2h4l.5 2.2 1.3.6 2-1.2 2.6 2.6-1.2 2 .6 1.3L22 10v4l-2.2.5-.6 1.3 1.2 2-2.6 2.6-2-1.2-1.3.6L14 22h-4l-.5-2.2-1.3-.6-2 1.2-2.6-2.6 1.2-2-.6-1.3L2 14v-4l2.2-.5.6-1.3-1.2-2 2.6-2.6 2 1.2 1.3-.6z"/>
+      <circle cx="12" cy="12" r="3.6"/>
+    </svg>
+  </template>
+  <dialog id="indicator-editor" aria-labelledby="indicator-title">
+    <form>
+      <header>
+        <strong id="indicator-title"></strong>
+        <label class="visibility"><span></span><input type="checkbox" name="visible"></label>
+        <button type="button" class="close">×</button>
+      </header>
+      <section>
+        <div class="parameters"></div>
+        <div class="lines"></div>
+        <div role="alert"></div>
+      </section>
+      <footer>
+        <button type="button" class="restore"></button>
+        <button type="submit"></button>
+      </footer>
+    </form>
+  </dialog>
+  <footer id="trade-bar" hidden>
+    <button type="button" aria-haspopup="dialog"></button>
+    <div id="trade-summary"></div>
+    <div id="trade-metrics"></div>
+  </footer>
+  <dialog id="trade-dialog" aria-labelledby="trade-title">
+    <header><strong id="trade-title"></strong><button type="button"></button></header>
+    <div id="trade-options"></div>
+  </dialog>
   <aside id="status" hidden><span role="status"></span><button type="button"></button></aside>
 </body>
 </html>

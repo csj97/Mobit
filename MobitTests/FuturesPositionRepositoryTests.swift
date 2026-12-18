@@ -245,6 +245,33 @@ final class DomesticFuturesTradingTests: XCTestCase {
       verifiedPositions: proof ? [position.id: time] : [:])
   }
 
+  func testChartPositionUsesVerifiedQuoteAndRemainingQuantity() throws {
+    // 주문 화면과 동일한 10배 롱 포지션의 표시 값을 비교한다.
+    let position = try open()
+    // 포지션과 일치하는 거래소·마켓 시세를 연결한다.
+    let instrument = position.order.instrument
+    // 진입가 100에서 5% 오른 가격이다.
+    let quote = FuturesMarkQuote(instrument: instrument, price: 105, timestamp: 65_000)
+    // 차트 손익과 청산선을 주문 화면과 비교한다.
+    let result = try XCTUnwrap(TradeChartPortfolio.futuresPosition(position, quotes: [instrument: quote]))
+    XCTAssertEqual(result.entry.value, 100)
+    XCTAssertEqual(result.liquidation?.value, 90)
+    XCTAssertEqual(result.quantity, "10")
+    XCTAssertEqual(result.pnl, "50")
+    XCTAssertEqual(result.rate, "50%")
+    // 검증된 시세가 없을 땐 손익을 0으로 표시하지 않는다.
+    let partial = try closePart(position, quantity: 5)
+    // 부분 종료 후 남은 수량만 차트에 전달한다.
+    let remaining = try XCTUnwrap(partial.positions.first)
+    // 평가 시세가 없는 상태로 재진입한다.
+    let updated = try XCTUnwrap(TradeChartPortfolio.futuresPosition(remaining, quotes: [:]))
+    XCTAssertEqual(updated.quantity, "5")
+    XCTAssertEqual(updated.entry, result.entry)
+    XCTAssertEqual(updated.liquidation, result.liquidation)
+    XCTAssertNil(updated.pnl)
+    XCTAssertNil(updated.rate)
+  }
+
   func testAdditionPreservesFillsAndUsesWeightedCostRatherThanAverageOfPrices() throws {
     let first = try open()
     _ = try verify(first, end: 120_000)

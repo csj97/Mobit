@@ -25,6 +25,7 @@
                 <outlet property="notificationsButton" destination="MOR-IN-NTF" id="MOR-NTF-014"/>
                 <outlet property="settingsButton" destination="MOR-IN-SET" id="MOR-UI-014"/>
                 <outlet property="userNoticeButton" destination="MOR-CM-NOT" id="MOR-UI-016"/>
+                <outlet property="licensesButton" destination="MOR-CM-LIC" id="MOR-LC-OUT"/>
                 <outlet property="versionLabel" destination="MOR-VR-LBL" id="MOR-UI-017"/>
                 <outlet property="view" destination="MOR-RT-VIW" id="MOR-UI-001"/>
             </connections>
@@ -182,6 +183,19 @@
                                                     <rect key="frame" x="0.0" y="124" width="317" height="82"/>
                                                     <connections>
                                                         <action selector="tapOnUserNoticeButton:" destination="-1" eventType="touchUpInside" id="MOR-UI-040"/>
+                                                    </connections>
+                                                </button>
+                                                <view userInteractionEnabled="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="MOR-LC-SEP">
+                                                    <rect key="frame" x="0.0" y="206" width="317" height="1"/>
+                                                    <color key="backgroundColor" name="border_primary"/>
+                                                    <constraints>
+                                                        <constraint firstAttribute="height" constant="1" id="MOR-LC-HGT"/>
+                                                    </constraints>
+                                                </view>
+                                                <button opaque="NO" contentMode="scaleToFill" placeholderIntrinsicWidth="infinite" placeholderIntrinsicHeight="82" contentHorizontalAlignment="center" contentVerticalAlignment="center" translatesAutoresizingMaskIntoConstraints="NO" id="MOR-CM-LIC" customClass="MoreMenuButton" customModule="Mobit" customModuleProvider="target">
+                                                    <rect key="frame" x="0.0" y="207" width="317" height="82"/>
+                                                    <connections>
+                                                        <action selector="tapOnLicensesButton:" destination="-1" eventType="touchUpInside" id="MOR-LC-ACT"/>
                                                     </connections>
                                                 </button>
                                             </subviews>

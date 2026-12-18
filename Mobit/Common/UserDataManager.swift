@@ -26,6 +26,17 @@ class UserDataManager: NSObject {
     // 선택 항목이 없던 버전의 봉 주기와 테마도 그대로 복원한다.
     var provider: Provider?
 
+    // 기존 차트 설정에는 바로가기 목록이 없어도 마지막 봉 간격은 유지한다.
+    var preferredIntervals: [Interval]?
+
+    // 네 자리에 중복 없이 표시할 수 있는 설정만 사용한다.
+    var quickIntervals: [Interval] {
+      guard let preferredIntervals, preferredIntervals.count == 4, Set(preferredIntervals).count == 4 else {
+        return [.minute15, .hour1, .hour4, .day1]
+      }
+      return preferredIntervals
+    }
+
 	enum Theme: String, Codable {
 	  case light
 	  case dark
@@ -74,6 +85,8 @@ class UserDataManager: NSObject {
 	static let userInformation = "user-information"
 	static let userInformationByExchange = "user-information-by-exchange"
 	static let tradingViewChartSettings = "tradingview-chart-settings"
+    // 차트 탭을 처음 열 때만 모빗 차트의 거래 표시 기능을 안내한다.
+    static let hasSeenMobitChartTip = "has-seen-mobit-chart-tip"
 	static let marketColorTheme = "market-color-theme"
 	static let marketCellTintEnabled = "market-cell-tint-enabled"
 	static let appTheme = "app-theme"

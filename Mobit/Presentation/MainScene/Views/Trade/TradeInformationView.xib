@@ -64,7 +64,7 @@
                                                                     <color key="textColor" name="trade_text_secondary"/>
                                                                     <nil key="highlightedColor"/>
                                                                 </label>
-                                                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" verticalHuggingPriority="251" text="yyyy.mm.dd 00:00:00" textAlignment="right" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="Rp9-bq-sgW">
+                                                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" verticalHuggingPriority="251" horizontalCompressionResistancePriority="749" text="yyyy.mm.dd 00:00:00" textAlignment="right" lineBreakMode="tailTruncation" baselineAdjustment="alignCenters" minimumScaleFactor="0.7" translatesAutoresizingMaskIntoConstraints="NO" id="Rp9-bq-sgW">
                                                                     <rect key="frame" x="45.333333333333343" y="0.0" width="279.66666666666663" height="21.666666666666668"/>
                                                                     <fontDescription key="fontDescription" type="system" weight="medium" pointSize="14"/>
                                                                     <color key="textColor" name="trade_text_primary"/>

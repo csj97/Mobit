@@ -158,8 +158,12 @@ class TradeViewController: MobitBaseViewController {
 	chartView = TradeChartView.instanceFromNib(
 	  symbol: self.reactor.selectCrypto.market,
       exchange: self.reactor.exchange,
-	  fetchCandles: self.reactor.fetchChartCandles
-	)
+      portfolio: TradeChartPortfolio(reactor: reactor, futures: futuresReactor)
+    ) { [weak reactor] interval, before, count in
+      // 웹뷰에 남은 조회 요청이 거래 화면의 Reactor를 계속 보유하지 않도록 한다.
+      guard let reactor else { throw CancellationError() }
+      return try await reactor.fetchChartCandles(interval: interval, before: before, count: count)
+    }
 	informationView = TradeInformationView.instanceFromNib(
 	  reactor: self.reactor
 	)

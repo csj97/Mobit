@@ -356,7 +356,9 @@ final class SocketServiceTests: XCTestCase {
   func testChartPagesUseExchangePeriodAndUTCStartInsteadOfLastTick() async throws {
     // 같은 페이지를 반환해도 요청 호스트와 조회 커서는 선택 거래소에 맞아야 한다.
     let cases: [(TradeChartInterval, String)] = [
-      (.minute15, "/minutes/15"), (.hour1, "/minutes/60"), (.hour4, "/minutes/240"),
+      (.minute1, "/minutes/1"), (.minute3, "/minutes/3"), (.minute5, "/minutes/5"),
+      (.minute10, "/minutes/10"), (.minute15, "/minutes/15"), (.minute30, "/minutes/30"),
+      (.hour1, "/minutes/60"), (.hour4, "/minutes/240"),
       (.day1, "/days"), (.week1, "/weeks"), (.month1, "/months")
     ]
     for exchange in [Exchange.upbit, .bithumb] {

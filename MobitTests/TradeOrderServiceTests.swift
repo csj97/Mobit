@@ -7,6 +7,7 @@
 
 import XCTest
 import UIKit
+import RxSwift
 @testable import Mobit
 
 final class TradeOrderServiceTests: XCTestCase {
@@ -21,6 +22,47 @@ final class TradeOrderServiceTests: XCTestCase {
     clearUserDefaults()
     ExchangeSelectionStore.currentExchange = .upbit
     super.tearDown()
+  }
+
+  @MainActor
+  func testChartFollowsCommittedOrdersAndKeepsExecutionsAfterSellingAll() async throws {
+    // 외부 주문 없이 실제 모의 체결 원장과 차트 구독을 연결한다.
+    let reactor = TradeReactor(
+      selectCrypto: CryptoCellInfo(cryptoName: "BTC", market: "BTC/KRW", tradePrice: 1_500),
+      cmcInformation: nil,
+      cryptoDetailUseCase: CryptoDetailUseCase(cryptoDetailRepository: CryptoDetailRepository()),
+      mainUseCase: MainUseCase(mainRepository: MainRepository())
+    )
+    // 거래 상세 진입 시 생성하는 차트 데이터 흐름을 그대로 사용한다.
+    let portfolio = TradeChartPortfolio(reactor: reactor, futures: nil)
+    // 검증 종료 후 원장 구독을 정리한다.
+    let subscriptions = DisposeBag()
+    // 원장 발행을 기다린 뒤 다음 체결로 넘어간다.
+    var current: TradeChartPortfolio.Position?
+    portfolio.position.subscribe(onNext: { current = $0 }).disposed(by: subscriptions)
+    // 조회가 완료된 체결 건수로 각 단계의 갱신을 확인한다.
+    let executions = try XCTUnwrap(portfolio.executions)
+    for (index, price) in [1000, 2000, 1500, 1500].enumerated() {
+      // 원장의 저장과 발행을 모두 확인하고 다음 주문을 실행한다.
+      let updated = expectation(description: "Chart order \(index + 1)")
+      executions.observe(on: MainScheduler.instance).filter { $0.count == index + 1 }.take(1).subscribe(onNext: { trades in
+        XCTAssertEqual(trades.last?.buy, index < 2)
+        updated.fulfill()
+      }).disposed(by: subscriptions)
+      if index < 2 {
+        _ = try TradeOrderService.executeBid(
+          marketName: "BTC/KRW",
+          cryptoName: "BTC",
+          currentPrice: Double(price),
+          quantity: 2
+        ).get()
+      } else {
+        _ = try TradeOrderService.executeAsk(marketName: "BTC/KRW", currentPrice: Double(price), quantity: 2).get()
+      }
+      await fulfillment(of: [updated], timeout: 3)
+      XCTAssertEqual(current?.quantity, ["2", "4", "2", nil][index])
+      XCTAssertEqual(current?.entry.text, ["1,000", "1,500", "1,500", nil][index])
+    }
   }
 
   func testExecuteBidCreatesFirstHolding() throws {

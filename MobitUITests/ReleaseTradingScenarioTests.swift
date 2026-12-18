@@ -15,7 +15,7 @@ final class ReleaseTradingScenarioTests: XCTestCase {
       application.buttons["selectSpot"].tap()
       try openBitcoinOrder(in: application)
       application.buttons["차트"].tap()
-      application.buttons["KLineChart"].tap()
+      application.buttons["모빗 차트"].tap()
       application.buttons["15m"].tap()
       // 지표 버튼은 첫 캔들 페이지가 도착해 Pro가 생성된 뒤에 표시된다.
       let indicators = application.webViews.staticTexts["지표"].firstMatch
@@ -40,7 +40,7 @@ final class ReleaseTradingScenarioTests: XCTestCase {
       XCTAssertTrue(application.webViews.buttons.firstMatch.waitForExistence(timeout: 25))
       XCTAssertFalse(application.webViews.buttons["재시도"].exists)
       capture("\(exchange) TradingView 15m", application: application)
-      application.buttons["KLineChart"].tap()
+      application.buttons["모빗 차트"].tap()
       XCTAssertTrue(indicators.waitForExistence(timeout: 15))
       navigateBack(in: application)
     }

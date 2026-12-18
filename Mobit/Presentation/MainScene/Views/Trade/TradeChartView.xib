@@ -21,7 +21,7 @@
                         <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="SyQ-yP-M9M">
                             <rect key="frame" x="0.0" y="0.0" width="393" height="106.66666666666667"/>
                             <subviews>
-                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" text="차트 설정" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="u4u-6t-dtv">
+                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalCompressionResistancePriority="749" text="차트 설정" lineBreakMode="tailTruncation" baselineAdjustment="alignCenters" minimumScaleFactor="0.85" translatesAutoresizingMaskIntoConstraints="NO" id="u4u-6t-dtv">
                                     <rect key="frame" x="19.999999999999996" y="14" width="55.666666666666657" height="18"/>
                                     <fontDescription key="fontDescription" type="boldSystem" pointSize="15"/>
                                     <color key="textColor" name="trade_text_primary"/>
@@ -30,55 +30,57 @@
                                 <segmentedControl opaque="NO" contentMode="scaleToFill" selectedSegmentIndex="0" translatesAutoresizingMaskIntoConstraints="NO" id="chP-ck-Sel">
                                     <rect key="frame" x="176" y="8" width="197" height="32"/>
                                     <segments>
-                                        <segment title="KLineChart"/>
                                         <segment title="TradingView"/>
+                                        <segment title="모빗 차트"/>
                                     </segments>
                                     <connections>
                                         <action selector="providerValueChanged:" destination="dXd-aJ-ljv" eventType="valueChanged" id="chP-vC-act"/>
                                     </connections>
                                 </segmentedControl>
-                                <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="10" translatesAutoresizingMaskIntoConstraints="NO" id="7P6-nB-b5r">
-                                    <rect key="frame" x="20" y="72.666666666666657" width="353" height="20"/>
+                                <stackView opaque="NO" contentMode="scaleToFill" alignment="center" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="Cz2-ng-KgL">
+                                    <rect key="frame" x="20" y="47" width="353" height="32"/>
                                     <subviews>
-                                        <stackView opaque="NO" contentMode="scaleToFill" alignment="center" spacing="12" translatesAutoresizingMaskIntoConstraints="NO" id="Cz2-ng-KgL">
-                                            <rect key="frame" x="0.0" y="0.0" width="353" height="20"/>
-                                            <subviews>
-                                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" horizontalCompressionResistancePriority="751" text="간격" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="NOg-xX-03U">
-                                                    <rect key="frame" x="0.0" y="1.6666666666666856" width="24.333333333333332" height="17"/>
-                                                    <fontDescription key="fontDescription" type="system" pointSize="14"/>
-                                                    <color key="textColor" name="trade_text_primary"/>
-                                                    <nil key="highlightedColor"/>
-                                                </label>
-                                                <segmentedControl opaque="NO" contentMode="scaleToFill" selectedSegmentIndex="1" translatesAutoresizingMaskIntoConstraints="NO" id="lXZ-QQ-p27">
-                                                    <rect key="frame" x="36.333333333333343" y="0.0" width="316.66666666666663" height="21"/>
-                                                    <segments>
-                                                        <segment title="15m"/>
-                                                        <segment title="1h"/>
-                                                        <segment title="4h"/>
-                                                        <segment title="1D"/>
-                                                        <segment title="1W"/>
-                                                        <segment title="1M"/>
-                                                    </segments>
-                                                    <connections>
-                                                        <action selector="intervalValueChanged:" destination="dXd-aJ-ljv" eventType="valueChanged" id="KFV-t8-T56"/>
-                                                    </connections>
-                                                </segmentedControl>
-                                            </subviews>
-                                        </stackView>
+                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" horizontalCompressionResistancePriority="751" text="간격" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="NOg-xX-03U">
+                                            <rect key="frame" x="0.0" y="1.6666666666666856" width="24.333333333333332" height="17"/>
+                                            <fontDescription key="fontDescription" type="system" pointSize="14"/>
+                                            <color key="textColor" name="trade_text_primary"/>
+                                            <nil key="highlightedColor"/>
+                                        </label>
+                                        <segmentedControl opaque="NO" contentMode="scaleToFill" selectedSegmentIndex="1" translatesAutoresizingMaskIntoConstraints="NO" id="lXZ-QQ-p27">
+                                            <rect key="frame" x="32.333333333333343" y="0.0" width="257.66666666666663" height="32"/>
+                                            <segments>
+                                                <segment title="15m"/>
+                                                <segment title="1h"/>
+                                                <segment title="4h"/>
+                                                <segment title="1D"/>
+                                            </segments>
+                                            <connections>
+                                                <action selector="intervalValueChanged:" destination="dXd-aJ-ljv" eventType="valueChanged" id="KFV-t8-T56"/>
+                                            </connections>
+                                        </segmentedControl>
+                                        <button opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="252" horizontalCompressionResistancePriority="752" buttonType="system" translatesAutoresizingMaskIntoConstraints="NO" id="interval-more">
+                                            <rect key="frame" x="298" y="0.0" width="55" height="32"/>
+                                            <constraints>
+                                                <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="52" id="interval-more-width"/>
+                                            </constraints>
+                                            <fontDescription key="fontDescription" type="system" weight="medium" pointSize="14"/>
+                                            <color key="tintColor" name="trade_text_primary"/>
+                                            <state key="normal" title="더보기 ▾"/>
+                                            <connections>
+                                                <action selector="showIntervals" destination="dXd-aJ-ljv" eventType="touchUpInside" id="interval-more-action"/>
+                                            </connections>
+                                        </button>
                                     </subviews>
-                                    <constraints>
-                                        <constraint firstAttribute="height" constant="20" id="m7J-I6-9H5"/>
-                                    </constraints>
                                 </stackView>
                             </subviews>
                             <color key="backgroundColor" systemColor="systemBackgroundColor"/>
                             <constraints>
-                                <constraint firstAttribute="trailing" secondItem="7P6-nB-b5r" secondAttribute="trailing" constant="20" id="241-yJ-V1f"/>
-                                <constraint firstItem="7P6-nB-b5r" firstAttribute="top" secondItem="chP-ck-Sel" secondAttribute="bottom" constant="8" id="2L7-gW-fm0"/>
+                                <constraint firstAttribute="trailing" secondItem="Cz2-ng-KgL" secondAttribute="trailing" constant="20" id="241-yJ-V1f"/>
+                                <constraint firstItem="Cz2-ng-KgL" firstAttribute="top" secondItem="chP-ck-Sel" secondAttribute="bottom" constant="8" id="2L7-gW-fm0"/>
                                 <constraint firstItem="u4u-6t-dtv" firstAttribute="leading" secondItem="SyQ-yP-M9M" secondAttribute="leading" constant="20" id="6OT-Rs-KdV"/>
                                 <constraint firstItem="chP-ck-Sel" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="u4u-6t-dtv" secondAttribute="trailing" constant="30" id="8sV-83-sPp"/>
-                                <constraint firstAttribute="bottom" secondItem="7P6-nB-b5r" secondAttribute="bottom" constant="14" id="Njv-HF-dC7"/>
-                                <constraint firstItem="7P6-nB-b5r" firstAttribute="leading" secondItem="SyQ-yP-M9M" secondAttribute="leading" constant="20" id="Pma-k8-7tm"/>
+                                <constraint firstAttribute="bottom" secondItem="Cz2-ng-KgL" secondAttribute="bottom" constant="14" id="Njv-HF-dC7"/>
+                                <constraint firstItem="Cz2-ng-KgL" firstAttribute="leading" secondItem="SyQ-yP-M9M" secondAttribute="leading" constant="20" id="Pma-k8-7tm"/>
                                 <constraint firstAttribute="trailing" secondItem="chP-ck-Sel" secondAttribute="trailing" constant="20" id="Z3V-Zr-RzK"/>
                                 <constraint firstItem="chP-ck-Sel" firstAttribute="centerY" secondItem="u4u-6t-dtv" secondAttribute="centerY" id="a6S-vk-xZ4"/>
                                 <constraint firstItem="chP-ck-Sel" firstAttribute="top" secondItem="SyQ-yP-M9M" secondAttribute="top" constant="8" id="az6-b2-G6v"/>
@@ -114,10 +116,57 @@
                         </view>
                     </subviews>
                 </stackView>
+                <view hidden="YES" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="chart-tip" userLabel="Mobit Chart Tip">
+                    <rect key="frame" x="20" y="165" width="353" height="56"/>
+                    <subviews>
+                        <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="arrowtriangle.up.fill" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="chart-tip-arrow">
+                            <rect key="frame" x="297" y="-7" width="16" height="10"/>
+                            <color key="tintColor" name="trade_text_primary"/>
+                            <constraints>
+                                <constraint firstAttribute="width" constant="16" id="tip-arrow-width"/>
+                                <constraint firstAttribute="height" constant="10" id="tip-arrow-height"/>
+                            </constraints>
+                        </imageView>
+                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" lineBreakMode="wordWrap" numberOfLines="0" adjustsFontForContentSizeCategory="YES" translatesAutoresizingMaskIntoConstraints="NO" id="chart-tip-message">
+                            <rect key="frame" x="14" y="10" width="295" height="36"/>
+                            <fontDescription key="fontDescription" style="UICTFontTextStyleSubhead"/>
+                            <color key="textColor" name="trade_background"/>
+                        </label>
+                        <button opaque="NO" contentMode="scaleToFill" buttonType="system" translatesAutoresizingMaskIntoConstraints="NO" id="chart-tip-close">
+                            <rect key="frame" x="309" y="6" width="44" height="44"/>
+                            <color key="tintColor" name="trade_background"/>
+                            <constraints>
+                                <constraint firstAttribute="width" constant="44" id="tip-close-width"/>
+                                <constraint firstAttribute="height" constant="44" id="tip-close-height"/>
+                            </constraints>
+                            <state key="normal" image="xmark" catalog="system">
+                                <preferredSymbolConfiguration key="preferredSymbolConfiguration" configurationType="pointSize" pointSize="12" weight="medium"/>
+                            </state>
+                            <connections>
+                                <action selector="dismissChartTip" destination="dXd-aJ-ljv" eventType="touchUpInside" id="tip-close-action"/>
+                            </connections>
+                        </button>
+                    </subviews>
+                    <color key="backgroundColor" name="trade_text_primary"/>
+                    <constraints>
+                        <constraint firstItem="chart-tip-arrow" firstAttribute="top" secondItem="chart-tip" secondAttribute="top" constant="-7" id="tip-arrow-top"/>
+                        <constraint firstAttribute="trailing" secondItem="chart-tip-arrow" secondAttribute="centerX" constant="48" id="tip-arrow-right"/>
+                        <constraint firstItem="chart-tip-message" firstAttribute="leading" secondItem="chart-tip" secondAttribute="leading" constant="14" id="tip-text-left"/>
+                        <constraint firstItem="chart-tip-message" firstAttribute="top" secondItem="chart-tip" secondAttribute="top" constant="10" id="tip-text-top"/>
+                        <constraint firstAttribute="bottom" secondItem="chart-tip-message" secondAttribute="bottom" constant="10" id="tip-text-bottom"/>
+                        <constraint firstItem="chart-tip-close" firstAttribute="leading" secondItem="chart-tip-message" secondAttribute="trailing" id="tip-text-right"/>
+                        <constraint firstAttribute="trailing" secondItem="chart-tip-close" secondAttribute="trailing" id="tip-close-right"/>
+                        <constraint firstItem="chart-tip-close" firstAttribute="centerY" secondItem="chart-tip" secondAttribute="centerY" id="tip-close-center"/>
+                        <constraint firstAttribute="height" relation="greaterThanOrEqual" constant="44" id="tip-height"/>
+                    </constraints>
+                </view>
             </subviews>
             <viewLayoutGuide key="safeArea" id="mZC-xE-jaU"/>
             <color key="backgroundColor" name="trade_background"/>
             <constraints>
+                <constraint firstItem="chart-tip" firstAttribute="top" secondItem="Cz2-ng-KgL" secondAttribute="top" id="tip-top"/>
+                <constraint firstItem="chart-tip" firstAttribute="leading" secondItem="Cz2-ng-KgL" secondAttribute="leading" id="tip-leading"/>
+                <constraint firstItem="chart-tip" firstAttribute="trailing" secondItem="Cz2-ng-KgL" secondAttribute="trailing" id="tip-trailing"/>
                 <constraint firstItem="mZC-xE-jaU" firstAttribute="leading" secondItem="qdY-o5-AKM" secondAttribute="leading" id="Jvk-Sd-Mvw"/>
                 <constraint firstItem="mZC-xE-jaU" firstAttribute="trailing" secondItem="qdY-o5-AKM" secondAttribute="trailing" id="RTG-Iv-IWx"/>
                 <constraint firstItem="qdY-o5-AKM" firstAttribute="bottom" secondItem="mZC-xE-jaU" secondAttribute="bottom" id="aeu-dK-aIB"/>
@@ -125,8 +174,13 @@
             </constraints>
             <freeformSimulatedSizeMetrics key="simulatedDestinationMetrics"/>
             <connections>
+                <outlet property="chartTipView" destination="chart-tip" id="tip-view-outlet"/>
+                <outlet property="chartTipLabel" destination="chart-tip-message" id="tip-label-outlet"/>
+                <outlet property="chartTipCloseButton" destination="chart-tip-close" id="tip-button-outlet"/>
                 <outlet property="chartSettingsTitleLabel" destination="u4u-6t-dtv" id="c1L-tt-i7f"/>
+                <outlet property="intervalTitleLabel" destination="NOg-xX-03U" id="interval-title-outlet"/>
                 <outlet property="intervalSegmentedControl" destination="lXZ-QQ-p27" id="6KQ-TB-rHB"/>
+                <outlet property="intervalMoreButton" destination="interval-more" id="interval-more-outlet"/>
                 <outlet property="providerSegmentedControl" destination="chP-ck-Sel" id="Ddg-9r-yPZ"/>
                 <outlet property="settingsContainerView" destination="SyQ-yP-M9M" id="2Tm-V3-djv"/>
                 <outlet property="webView" destination="cdq-g9-sAC" id="A9h-U7-P7q"/>
@@ -135,6 +189,8 @@
         </view>
     </objects>
     <resources>
+        <image name="arrowtriangle.up.fill" catalog="system" width="128" height="111"/>
+        <image name="xmark" catalog="system" width="128" height="113"/>
         <systemColor name="systemBackgroundColor">
             <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
         </systemColor>

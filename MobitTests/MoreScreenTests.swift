@@ -4,9 +4,53 @@ import UIKit
 import Security
 import UserNotifications
 import RxSwift
+import WebKit
 @testable import Mobit
 
 final class MoreScreenTests: XCTestCase {
+  @MainActor
+  func testMoreLicensesOpensBundledNoticesAndExpandsCopyright() async throws {
+    // 실제 XIB의 메뉴를 눌러 오프라인 문서를 확인한다.
+    let controller = MoreViewController(accountsUseCase: fixture(), loadBannerAd: { _ in })
+    // 모달을 표시할 더보기 화면의 창이다.
+    let window = UIWindow(frame: UIScreen.main.bounds)
+    window.rootViewController = controller
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true; window.rootViewController = nil }
+    // 사용자가 누르는 메뉴와 표시된 문서를 연결한다.
+    let button = try XCTUnwrap(find(controller.view, "more.licenses") as? UIButton)
+    button.sendActions(for: .touchUpInside)
+    // 원문을 읽은 뒤 접근 가능한 닫기 버튼도 제공해야 한다.
+    let reader = try XCTUnwrap((controller.presentedViewController as? UINavigationController)?.topViewController)
+    XCTAssertNotNil(reader.navigationItem.rightBarButtonItem)
+    // 실제 번들에서 문서 로딩이 끝난 뒤 펼침 동작을 검증한다.
+    let webView = try XCTUnwrap(reader.view as? WKWebView)
+    // 웹 콘텐츠 프로세스가 시작되는 동안 메인 스레드를 비워 둔다.
+    let deadline = Date().addingTimeInterval(20)
+    while (webView.url == nil || webView.isLoading) && Date() < deadline {
+      try await Task.sleep(nanoseconds: 100_000_000)
+    }
+    XCTAssertEqual(webView.url?.lastPathComponent, "OpenSourceNotices.html")
+    // 간접 의존성은 해당 라이브러리 안에서만 찾아볼 수 있어야 한다.
+    let expanded = try await webView.evaluateJavaScript("""
+      const groups = [...document.querySelectorAll('main > details')];
+      const group = name => groups.find(item => item.firstElementChild.textContent === name);
+      const nestedOnly = (parent, dependency) =>
+        !groups.some(item => item.firstElementChild.textContent.startsWith(dependency)) &&
+        [...group(parent).querySelectorAll('details > summary')].some(item => item.textContent.startsWith(dependency));
+      const chart = group('KLineChart Pro');
+      chart.firstElementChild.click();
+      const engine = [...chart.querySelectorAll('details')].find(item => /^KLineChart [0-9]/.test(item.firstElementChild.textContent));
+      engine.firstElementChild.click();
+      chart.open && engine.open && engine.querySelector('pre').innerText.includes('Copyright (c) 2019 lihu') &&
+        nestedOnly('KLineChart Pro', 'Lodash') && nestedOnly('ReactorKit', 'WeakMapTable') &&
+        ['LevelDB', 'nanopb', 'Firebase Shared Swift', 'IsAppEncrypted'].every(
+          dependency => nestedOnly('Firebase', dependency)
+        )
+      """)
+    XCTAssertEqual(expanded as? Bool, true)
+  }
+
   func testHoldingAlertAuthRefreshAndRPCUseSameInstallationAfterRelaunch() async throws {
     // 실서버와 실기기 토큰을 사용하지 않고 가입·갱신·재실행을 확인한다.
     let configuration = URLSessionConfiguration.ephemeral

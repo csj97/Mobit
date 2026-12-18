@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		A4CD99000000000000000001 /* OpenSourceNotices.html in Resources */ = {isa = PBXBuildFile; fileRef = A4CD99000000000000000002 /* OpenSourceNotices.html */; };
 		157F7CC64BAA461BA7E5B642 /* FuturesAccountViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0E097AE7FC1447BBF425A91 /* FuturesAccountViewController.swift */; };
 		310865062E1EC3F40089D67A /* MobitChargeButton.swift in Sources */ = {isa = PBXBuildFile; fileRef = 310865052E1EC3F40089D67A /* MobitChargeButton.swift */; };
 		311E33FA2C46068C0054C6BC /* ErrorType.swift in Sources */ = {isa = PBXBuildFile; fileRef = 311E33F92C46068C0054C6BC /* ErrorType.swift */; };
@@ -36,6 +37,8 @@
 		31B741F72D53AA7600706340 /* TradeOrderView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 31B741F62D53AA7600706340 /* TradeOrderView.xib */; };
 		31B741F92D53AAAC00706340 /* TradeChartView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 31B741F82D53AAAC00706340 /* TradeChartView.xib */; };
 		31B741FB2D53AAD800706340 /* TradeChartView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B741FA2D53AAD800706340 /* TradeChartView.swift */; };
+		A41248783CBD4CC2B0F6F5A2 /* TradeChartPortfolio.swift in Sources */ = {isa = PBXBuildFile; fileRef = A41248783CBD4CC2B0F6F5A1 /* TradeChartPortfolio.swift */; };
+		DB683135D11D4F9AA63519B2 /* TradeChartIntervalViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB683135D11D4F9AA63519B1 /* TradeChartIntervalViewController.swift */; };
 		31B741FD2D58D67200706340 /* TradeHistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B741FC2D58D67200706340 /* TradeHistoryView.swift */; };
 		31B741FF2D58D67800706340 /* TradeHistoryView.xib in Resources */ = {isa = PBXBuildFile; fileRef = 31B741FE2D58D67800706340 /* TradeHistoryView.xib */; };
 		31B742012D5A2AC400706340 /* ButtonExtension.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B742002D5A2ABD00706340 /* ButtonExtension.swift */; };
@@ -326,6 +329,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		A4CD99000000000000000002 /* OpenSourceNotices.html */ = {isa = PBXFileReference; lastKnownFileType = text.html; path = OpenSourceNotices.html; sourceTree = "<group>"; };
 		0D17BEBCE2234E0FB945AF82 /* FuturesReleaseQATests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FuturesReleaseQATests.swift; sourceTree = "<group>"; };
 		310865052E1EC3F40089D67A /* MobitChargeButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MobitChargeButton.swift; sourceTree = "<group>"; };
 		311E33F92C46068C0054C6BC /* ErrorType.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorType.swift; sourceTree = "<group>"; };
@@ -355,6 +359,8 @@
 		31B741F62D53AA7600706340 /* TradeOrderView.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = TradeOrderView.xib; sourceTree = "<group>"; };
 		31B741F82D53AAAC00706340 /* TradeChartView.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = TradeChartView.xib; sourceTree = "<group>"; };
 		31B741FA2D53AAD800706340 /* TradeChartView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeChartView.swift; sourceTree = "<group>"; };
+		A41248783CBD4CC2B0F6F5A1 /* TradeChartPortfolio.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeChartPortfolio.swift; sourceTree = "<group>"; };
+		DB683135D11D4F9AA63519B1 /* TradeChartIntervalViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeChartIntervalViewController.swift; sourceTree = "<group>"; };
 		31B741FC2D58D67200706340 /* TradeHistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TradeHistoryView.swift; sourceTree = "<group>"; };
 		31B741FE2D58D67800706340 /* TradeHistoryView.xib */ = {isa = PBXFileReference; lastKnownFileType = file.xib; path = TradeHistoryView.xib; sourceTree = "<group>"; };
 		31B742002D5A2ABD00706340 /* ButtonExtension.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ButtonExtension.swift; sourceTree = "<group>"; };
@@ -810,6 +816,7 @@
 				C17BA2B62DF5B576001AF72D /* MobitLaunchScreen.xib */,
 				C17BA2BE2DF5B8FB001AF72D /* MobitLaunchScreen.swift */,
 				3128610E2DFF125A00541A6A /* PrivacyInfo.xcprivacy */,
+				A4CD99000000000000000002 /* OpenSourceNotices.html */,
 				5FA880E72E1A58E700F22F9C /* GoogleService-Info.plist */,
 			);
 			path = Resource;
@@ -943,6 +950,8 @@
 				31B741FC2D58D67200706340 /* TradeHistoryView.swift */,
 				31B741FE2D58D67800706340 /* TradeHistoryView.xib */,
 				31B741FA2D53AAD800706340 /* TradeChartView.swift */,
+				A41248783CBD4CC2B0F6F5A1 /* TradeChartPortfolio.swift */,
+				DB683135D11D4F9AA63519B1 /* TradeChartIntervalViewController.swift */,
 				31B741F82D53AAAC00706340 /* TradeChartView.xib */,
 				C19ED6E82DE31648001ACCF9 /* TradeInformationView.swift */,
 				C19ED6EA2DE31653001ACCF9 /* TradeInformationView.xib */,
@@ -1641,6 +1650,7 @@
 				C16FAE712E38B530003C5AD1 /* PNLTableViewCell.xib in Resources */,
 				C18EED572D55FE610038BBF7 /* TradeAskView.xib in Resources */,
 				3128610F2DFF125A00541A6A /* PrivacyInfo.xcprivacy in Resources */,
+				A4CD99000000000000000001 /* OpenSourceNotices.html in Resources */,
 				C18650EB2E865A17009F3E13 /* SUIT-Medium.otf in Resources */,
 				C1CCE8652EDEDC9B002D5DF9 /* LeaderBoardViewController.xib in Resources */,
 				C18650EC2E865A17009F3E13 /* SUIT-Bold.otf in Resources */,
@@ -1819,6 +1829,8 @@
 				369E877F2C7D955E0020A0B3 /* OrderBookResponseDTO.swift in Sources */,
 				998849E42C5378CD0073A27D /* CryptoTickerDTO.swift in Sources */,
 				31B741FB2D53AAD800706340 /* TradeChartView.swift in Sources */,
+				A41248783CBD4CC2B0F6F5A2 /* TradeChartPortfolio.swift in Sources */,
+				DB683135D11D4F9AA63519B2 /* TradeChartIntervalViewController.swift in Sources */,
 				31E208172C46C441000BFEBC /* MoreCoordinator.swift in Sources */,
 				3133E2642C3F6A3B000D4B1A /* AppCoordinator.swift in Sources */,
 				31B741FD2D58D67200706340 /* TradeHistoryView.swift in Sources */,

@@ -10,6 +10,7 @@ import RxCocoa
 import RxSwift
 import SnapKit
 import UIKit
+import WebKit
 
 class MoreViewController: MobitBaseViewController {
   // 화면 구조와 정적인 메뉴는 XIB에 명시적으로 연결한다.
@@ -27,6 +28,7 @@ class MoreViewController: MobitBaseViewController {
   @IBOutlet private weak var settingsButton: MoreMenuButton! // 아이콘과 설명을 포함한 행 전체에서 설정을 연다.
   @IBOutlet private weak var communityButton: MoreMenuButton! // 기존 Coordinator의 커뮤니티 이동을 연결한다.
   @IBOutlet private weak var userNoticeButton: MoreMenuButton! // 모의투자 유의사항의 기존 안내 흐름을 연결한다.
+  @IBOutlet private weak var licensesButton: MoreMenuButton! // 앱에 포함된 라이브러리와 글꼴의 고지를 연다.
   @IBOutlet private weak var versionLabel: UILabel! // 현재 설치한 앱 버전을 스크롤 마지막에 표시한다.
 
   weak var coordinator: MoreCoordinator?
@@ -160,6 +162,8 @@ class MoreViewController: MobitBaseViewController {
     settingsButton.accessibilityIdentifier = "more.settings"
     communityButton.accessibilityIdentifier = "more.community"
     userNoticeButton.accessibilityIdentifier = "more.notice"
+    licensesButton.configure(title: "more_licenses", subtitle: "more_licenses_description", icon: "doc.text", color: .systemTeal)
+    licensesButton.accessibilityIdentifier = "more.licenses"
     updateVersionLabel()
   }
 
@@ -233,6 +237,27 @@ class MoreViewController: MobitBaseViewController {
       content: FuturesText.text("more_notice_content"),
       callBack: nil
     )
+  }
+
+  @IBAction private func tapOnLicensesButton(_ sender: UIButton) {
+    guard presentedViewController == nil else { return }
+    // 배포본에 동봉된 고지는 인터넷 연결 없이 읽을 수 있다.
+    guard let url = Bundle.main.url(forResource: "OpenSourceNotices", withExtension: "html") else {
+      show(alertType: .onlyConfirm, title: FuturesText.text("more_licenses"), content: FuturesText.text("more_licenses_error"), callBack: nil)
+      return
+    }
+    // 시스템 탐색 막대가 시트 제목과 닫기 버튼을 제공한다.
+    let reader = UIViewController()
+    reader.title = FuturesText.text("more_licenses")
+    reader.navigationItem.rightBarButtonItem = UIBarButtonItem(
+      systemItem: .close,
+      primaryAction: UIAction { [weak reader] _ in reader?.dismiss(animated: true) }
+    )
+    // 원문 펼치기는 HTML 기본 기능으로 처리한다.
+    let webView = WKWebView()
+    reader.view = webView
+    webView.loadFileURL(url, allowingReadAccessTo: url)
+    present(UINavigationController(rootViewController: reader), animated: true)
   }
 
   @IBAction func tapOnInvestInitButton(_ sender: UIButton) {

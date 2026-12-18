@@ -163,7 +163,7 @@ extension CryptoDetailRepository {
     // 거래소별 기존 마켓 경로와 파라미터 변환을 재사용한다.
     let target: MultiTarget
     switch interval {
-    case .minute15, .hour1, .hour4:
+    case .minute1, .minute3, .minute5, .minute10, .minute15, .minute30, .hour1, .hour4:
       guard let minutes = Int32(interval.rawValue) else { return .error(ErrorType.decodingFailed) }
       target = exchangeProvider.makeCandleMinutesTarget(market: market, unit: minutes, to: to, count: count)
     case .day1, .week1, .month1:
