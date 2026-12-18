@@ -144,7 +144,7 @@ final class MobitTests: XCTestCase {
         // 안내가 떠 있는 상태에서 닫기 동작을 검사한다.
         let tip = try checkChartTip(in: view, messageKey: "chart_tip_futures")
         // 안내를 닫을 때 간격 행과 웹뷰의 위치 및 크기가 그대로여야 한다.
-        let interval = try XCTUnwrap(view.intervalSegmentedControl)
+        let interval = try XCTUnwrap(view.intervalButtons.first)
         // 설정 영역의 높이가 바뀌는 경우까지 확인한다.
         let intervalFrame = interval.convert(interval.bounds, to: view)
         // 웹뷰의 부모가 이동할 수 있어 전체 차트 좌표로 비교한다.
@@ -160,7 +160,7 @@ final class MobitTests: XCTestCase {
         XCTAssertEqual(chartFrame, view.webView.convert(view.webView.bounds, to: view))
         // 안내가 사라지면 같은 위치에서 기간을 바로 선택할 수 있다.
         let target = view.hitTest(CGPoint(x: intervalFrame.midX, y: intervalFrame.midY), with: nil)
-        XCTAssertTrue(target?.isDescendant(of: interval) == true)
+        XCTAssertTrue(target === interval)
         // 같은 탭에서 화면이 갱신될 때는 닫은 안내를 다시 띄우지 않는다.
         view.screenActive = true
         XCTAssertTrue(tip.isHidden)
@@ -236,13 +236,15 @@ final class MobitTests: XCTestCase {
     @MainActor
     private func checkChartTip(in view: TradeChartView, messageKey: String) throws -> UIView {
         view.layoutIfNeeded()
-        // 간격 선택 영역을 덮고 있는 안내가 터치를 먼저 받아야 한다.
-        let interval = try XCTUnwrap(view.intervalSegmentedControl)
-        // 설정 영역과 툴팁이 서로 다른 계층에 있으므로 같은 좌표에서 확인한다.
-        let intervalFrame = interval.convert(interval.bounds, to: view)
-        // 안내 문구는 터치를 받지 않으므로 중앙에서는 말풍선이 선택된다.
-        let tip = try XCTUnwrap(view.hitTest(CGPoint(x: intervalFrame.midX, y: intervalFrame.midY), with: nil))
-        XCTAssertTrue(tip.convert(tip.bounds, to: view).contains(intervalFrame))
+        // 첫 안내는 선택 행 아래에서 차트 위에만 겹친다.
+        let tip = try XCTUnwrap(view.subviews.first { $0.subviews.contains { $0 is UILabel } })
+        // 모빗 버튼의 가운데를 가리키는지 확인한다.
+        let arrow = try XCTUnwrap(tip.subviews.compactMap { $0 as? UIImageView }.first)
+        XCTAssertEqual(
+            arrow.convert(arrow.bounds, to: view).midX,
+            view.mobitButton.convert(view.mobitButton.bounds, to: view).midX,
+            accuracy: 1
+        )
         // 작은 화면에서 현물·선물별 문구가 모두 표시되는지 확인한다.
         let label = try XCTUnwrap(tip.subviews.compactMap { $0 as? UILabel }.first)
         XCTAssertTrue(UserDefaults.standard.bool(forKey: UserDataManager.Keys.hasSeenMobitChartTip))
@@ -252,7 +254,7 @@ final class MobitTests: XCTestCase {
         XCTAssertFalse(tip.hasAmbiguousLayout)
         XCTAssertGreaterThanOrEqual(
             tip.convert(tip.bounds, to: view).minY,
-            view.providerSegmentedControl.convert(view.providerSegmentedControl.bounds, to: view).maxY
+            view.settingsContainerView.convert(view.settingsContainerView.bounds, to: view).maxY
         )
         // 설정 영역 아래로 겹쳐진 안내까지 테스트 결과에 남긴다.
         let bounds = view.settingsContainerView.convert(view.settingsContainerView.bounds, to: view).union(tip.frame)
@@ -356,8 +358,7 @@ final class MobitTests: XCTestCase {
         view.screenActive = true
         for (index, label, offset) in [(3, "1D", 1), (2, "4h", 6), (1, "1h", 24)] {
             if index != 3 {
-                view.intervalSegmentedControl.selectedSegmentIndex = index
-                view.intervalSegmentedControl.sendActions(for: .valueChanged)
+                view.intervalButtons[index].sendActions(for: .touchUpInside)
             }
             try await waitForChart(in: view, expression: """
                 chart?.getPeriod().text === '\(label)' && typeof updateBar === 'function' && (() => {
@@ -383,8 +384,7 @@ final class MobitTests: XCTestCase {
             try await waitForChart(in: view, expression: "!!chartEngine().getOverlayById('volume') === \(index != 3)")
         }
         _ = try await view.webView.evaluateJavaScript("chartEngine().removeOverlay({groupId:'drawing_tools'}); true")
-        view.intervalSegmentedControl.selectedSegmentIndex = 3
-        view.intervalSegmentedControl.sendActions(for: .valueChanged)
+        view.intervalButtons[3].sendActions(for: .touchUpInside)
         try await waitForChart(in: view, expression: """
             chart?.getPeriod().text === '1D' && typeof updateBar === 'function' &&
             chartEngine().getChartStore().getOverlayStore().getInstances().length === 0
@@ -455,18 +455,17 @@ final class MobitTests: XCTestCase {
         window.rootViewController?.view.addSubview(view)
         view.screenActive = true
 
-        XCTAssertEqual(view.providerSegmentedControl.titleForSegment(at: 0), "TradingView")
-        XCTAssertEqual(view.providerSegmentedControl.titleForSegment(at: 1), FuturesText.text("chart_mobit"))
-        XCTAssertEqual(view.providerSegmentedControl.selectedSegmentIndex, 0)
+        XCTAssertEqual(view.tradingViewButton.currentTitle, "TradingView")
+        XCTAssertEqual(view.mobitButton.accessibilityLabel, FuturesText.text("chart_mobit"))
+        XCTAssertTrue(view.tradingViewButton.isSelected)
         // 모빗 차트를 직접 선택하면 닫기 버튼을 누르지 않아도 안내가 사라진다.
         let tip = try checkChartTip(in: view, messageKey: "chart_tip_spot")
         try await waitForChart(in: view, expression: "testWidget.symbol === 'BITHUMB:BTCKRW' && testWidget.interval === '60'")
-        view.providerSegmentedControl.selectedSegmentIndex = 1
-        view.providerSegmentedControl.sendActions(for: .valueChanged)
+        view.mobitButton.sendActions(for: .touchUpInside)
         XCTAssertTrue(tip.isHidden)
         // 두 번째 차트를 직접 선택한 경우 다음 화면에서도 해당 선택을 복원한다.
         let savedKLineView = TradeChartView.instanceFromNib(symbol: "ETH/KRW", exchange: .upbit) { _, _, _ in [] }
-        XCTAssertEqual(savedKLineView.providerSegmentedControl.selectedSegmentIndex, 1)
+        XCTAssertTrue(savedKLineView.mobitButton.isSelected)
         try await waitForChart(in: view, expression: "latest > 0 && chart?.getPeriod().text === '1h'")
         try await waitForChart(in: view, expression: "typeof updateBar === 'function'")
         try await waitForChart(in: view, expression: """
@@ -504,8 +503,7 @@ final class MobitTests: XCTestCase {
             """
         )
         try await checkFullScreenChart(view, window: window)
-        view.intervalSegmentedControl.selectedSegmentIndex = 2
-        view.intervalValueChanged(view.intervalSegmentedControl)
+        view.intervalButtons[2].sendActions(for: .touchUpInside)
         try await checkIntervalSheet(view, window: window)
         try await waitForChart(in: view, expression: "chart?.getPeriod().text === '1M' && document.querySelectorAll('canvas').length > 0")
         // 실제 차트 엔진이 받은 OHLCV를 확인한다.
@@ -517,25 +515,22 @@ final class MobitTests: XCTestCase {
             """
         )
         XCTAssertEqual(close as? Double, 2410)
-        view.providerSegmentedControl.selectedSegmentIndex = 0
-        view.providerSegmentedControl.sendActions(for: .valueChanged)
+        view.tradingViewButton.sendActions(for: .touchUpInside)
         try await waitForChart(in: view, expression: "testWidget.symbol === 'BITHUMB:BTCKRW' && testWidget.interval === '1M'")
         try await waitForChart(in: view, expression: "typeof window.updatePortfolio === 'undefined' && !settings.labels")
         XCTAssertEqual(UserDataManager.tradingViewChartSettings.provider, .tradingView)
         // 새 거래 상세도 저장된 차트와 봉 주기를 함께 복원한다.
         let reopened = TradeChartView.instanceFromNib(symbol: "ETH/KRW", exchange: .upbit) { _, _, _ in [] }
-        XCTAssertEqual(reopened.providerSegmentedControl.selectedSegmentIndex, 0)
-        XCTAssertEqual(reopened.intervalSegmentedControl.selectedSegmentIndex, UISegmentedControl.noSegment)
+        XCTAssertTrue(reopened.tradingViewButton.isSelected)
+        XCTAssertFalse(reopened.intervalButtons.contains(where: \.isSelected))
+        XCTAssertTrue(reopened.intervalMoreButton.isSelected)
         XCTAssertEqual(reopened.intervalMoreButton.accessibilityValue, "1M")
-        XCTAssertEqual(reopened.intervalSegmentedControl.titleForSegment(at: 2), "5m")
-        view.intervalSegmentedControl.selectedSegmentIndex = 2
-        view.intervalSegmentedControl.sendActions(for: .valueChanged)
+        XCTAssertEqual(reopened.intervalButtons[2].currentTitle, "5m")
+        view.intervalButtons[2].sendActions(for: .touchUpInside)
         try await waitForChart(in: view, expression: "testWidget.interval === '5'")
-        view.providerSegmentedControl.selectedSegmentIndex = 1
-        view.providerSegmentedControl.sendActions(for: .valueChanged)
+        view.mobitButton.sendActions(for: .touchUpInside)
         try await waitForChart(in: view, expression: "chart?.getPeriod().text === '5m' && latest > 0")
-        view.intervalSegmentedControl.selectedSegmentIndex = 0
-        view.intervalSegmentedControl.sendActions(for: .valueChanged)
+        view.intervalButtons[0].sendActions(for: .touchUpInside)
         try await waitForChart(in: view, expression: "chart?.getPeriod().text === '15m' && latest > 0")
         try await waitForChart(in: view, expression: "document.querySelector('#trade-bar')?.hidden === false")
         _ = try await view.webView.evaluateJavaScript("document.querySelector('#trade-bar button').click()")
@@ -552,8 +547,7 @@ final class MobitTests: XCTestCase {
             chartEngine().getIndicatorByPaneId('candle_pane', 'EMA').extendData.lines[1].enabled === false &&
             chartEngine().getOverlayById('test-line')?.lock === true
             """)
-        view.intervalSegmentedControl.selectedSegmentIndex = 1
-        view.intervalSegmentedControl.sendActions(for: .valueChanged)
+        view.intervalButtons[1].sendActions(for: .touchUpInside)
         try await waitForChart(in: view, expression: """
             chartEngine().getOverlayById('test-line')?.lock === true &&
             chartEngine().getOverlayById('test-line').points[1].value === 1215 &&
@@ -636,7 +630,9 @@ final class MobitTests: XCTestCase {
         try button("chart.intervals.edit", in: sheet).sendActions(for: .touchUpInside)
         await waitForTransition(sheet)
         XCTAssertEqual(UserDataManager.tradingViewChartSettings.quickIntervals, [.minute15, .hour1, .minute5, .day1])
-        XCTAssertEqual(chart.intervalSegmentedControl.selectedSegmentIndex, UISegmentedControl.noSegment)
+        XCTAssertFalse(chart.intervalButtons.contains(where: \.isSelected))
+        XCTAssertTrue(chart.intervalMoreButton.isSelected)
+        attach(chart.settingsContainerView, name: "interval_custom")
         XCTAssertEqual(chart.intervalMoreButton.accessibilityValue, "4h")
         try await waitForChart(in: chart, expression: "window.intervalEngine === chartEngine() && chart.getPeriod().text === '4h'")
         // 편집을 취소하면 확인 전의 간격이 저장되지 않는다.
@@ -739,6 +735,15 @@ final class MobitTests: XCTestCase {
         _ = try await view.webView.evaluateJavaScript("""
             editor.querySelector('.close').click();
             gear('BOLL');
+            true
+        """)
+        // 목록에서 편집하는 BOLL은 입력값 두 개로 선 세 개를 그린다.
+        try await waitForChart(in: view, expression: """
+            editor.open && editor.querySelectorAll('.line').length === 3 &&
+            editor.querySelectorAll('.parameters input').length === 2
+        """)
+        try await attachIndicatorScreen(view, name: "indicator_boll")
+        _ = try await view.webView.evaluateJavaScript("""
             editor.querySelectorAll('.parameters input')[1].value = '2.5';
             submitEdit();
             true
@@ -875,19 +880,20 @@ final class MobitTests: XCTestCase {
             savedEngine.getOverlayById('test-line')?.lock === true && savedEngine.getBarSpace() === 12 &&
             document.querySelector('#chart-fullscreen').offsetWidth === 0
         """)
-        // 전체화면에서도 동일한 지표 편집기를 사용하고, 고정 출력 선은 입력값과 개수가 다를 수 있다.
+        // 테마 전환과 전체화면 진입 후에도 차트 위 톱니바퀴는 Pro 기본 설정창을 연다.
         _ = try await webView.evaluateJavaScript("""
-            const setting = savedEngine.getStyles().indicator.tooltip.icons.find(icon => icon.id === 'mobitSettings');
+            const setting = savedEngine.getStyles().indicator.tooltip.icons.find(icon => icon.id === 'setting');
             savedEngine.getChartStore().getActionStore().execute(klinecharts.ActionType.OnTooltipIconClick,
               {indicatorName: 'BOLL', paneId: 'candle_pane', iconId: setting.id});
             true
         """)
         try await waitForChart(in: view, expression: """
-            editor.open && editor.querySelectorAll('.line').length === 3 &&
-            editor.querySelectorAll('.parameters input').length === 2
+            !editor.open && !!document.querySelector('.klinecharts-pro-indicator-setting-modal-content')
         """)
-        try await attachIndicatorScreen(view, name: "indicator_boll")
-        _ = try await webView.evaluateJavaScript("editor.querySelector('.close').click()")
+        _ = try await webView.evaluateJavaScript("""
+            document.querySelector('.klinecharts-pro-modal .close-icon').dispatchEvent(new MouseEvent('click', {bubbles:true}));
+            true
+        """)
         // 연속 탭으로 컨트롤러가 중복 표시되거나 차트가 재생성되지 않는다.
         let controller = try XCTUnwrap(window.rootViewController?.presentedViewController)
         XCTAssertEqual(controller.modalPresentationStyle, .overFullScreen)
@@ -956,40 +962,47 @@ final class MobitTests: XCTestCase {
     }
 
     @MainActor
-    func testTradeChartIntervalRowKeepsLabelWidthAcrossScreenSizes() throws {
-        // 네트워크 구성을 실행하지 않고 실제 XIB의 간격 행을 검사한다.
-        let chartView = try XCTUnwrap(
-            UINib(nibName: "TradeChartView", bundle: Bundle(for: TradeChartView.self))
-                .instantiate(withOwner: nil, options: nil).first as? TradeChartView
-        )
-        // 간격 선택 컨트롤의 실제 배치 결과를 확인한다.
-        let intervalControl = try XCTUnwrap(chartView.intervalSegmentedControl)
-        // 전체 간격을 여는 버튼도 같은 행 안에 있어야 한다.
-        let more = try XCTUnwrap(chartView.intervalMoreButton)
-        // 라벨과 선택 컨트롤이 가로 공간을 나누는 행이다.
-        let intervalRow = try XCTUnwrap(intervalControl.superview as? UIStackView)
-        // 짧은 제목이 남는 가로 공간 때문에 늘어나지 않아야 한다.
-        let intervalLabel = try XCTUnwrap(
-            intervalRow.arrangedSubviews.compactMap { $0 as? UILabel }.first
-        )
+    func testTradeChartToolbarKeepsModesAndIntervalsOnOneRow() throws {
+        // 화면 폭에 따른 기본 바로가기 배치를 저장된 사용자 설정과 분리한다.
+        let previous = UserDataManager.tradingViewChartSettings
+        defer { UserDataManager.tradingViewChartSettings = previous }
+        UserDataManager.tradingViewChartSettings = .default
+        // 창에 연결하지 않아 시세 요청 없이 실제 차트 설정을 표시한다.
+        let chart = TradeChartView.instanceFromNib(symbol: "BTC/KRW", exchange: .upbit) { _, _, _ in [] }
+        // 좁은 폭에서도 전체 이름과 더보기 버튼을 고정한다.
+        let tradingView = try XCTUnwrap(chart.tradingViewButton)
+        // 짧은 시각적 이름과 접근성 이름을 모두 검사한다.
+        let mobit = try XCTUnwrap(chart.mobitButton)
+        // 시트에서 바로가기를 바꿔도 전체 목록은 항상 열 수 있어야 한다.
+        let more = try XCTUnwrap(chart.intervalMoreButton)
+        XCTAssertEqual(tradingView.currentTitle, "TradingView")
+        XCTAssertEqual(mobit.currentTitle, FuturesText.text("chart_mobit_short"))
+        XCTAssertEqual(mobit.accessibilityLabel, FuturesText.text("chart_mobit"))
+        XCTAssertNotEqual(tradingView.isSelected, mobit.isSelected)
+        XCTAssertEqual(chart.intervalButtons.count, 4)
+        XCTAssertEqual((chart.intervalButtons + [more]).filter(\.isSelected).count, 1)
 
-        // 작은 휴대폰부터 넓은 화면까지 같은 콘텐츠 배치를 유지한다.
-        for screenWidth: CGFloat in [320, 393, 768] {
-            chartView.frame = CGRect(x: 0, y: 0, width: screenWidth, height: 600)
-            chartView.setNeedsLayout()
-            chartView.layoutIfNeeded()
-
-            XCTAssertFalse(intervalLabel.hasAmbiguousLayout)
-            XCTAssertFalse(intervalControl.hasAmbiguousLayout)
-            XCTAssertFalse(more.hasAmbiguousLayout)
-            XCTAssertEqual(intervalControl.numberOfSegments, 4)
-            XCTAssertLessThanOrEqual(intervalControl.frame.maxX, more.frame.minX)
-            XCTAssertLessThanOrEqual(more.frame.maxX, intervalRow.bounds.maxX + 1)
-            XCTAssertEqual(intervalLabel.frame.width, intervalLabel.intrinsicContentSize.width, accuracy: 1)
-            XCTAssertLessThanOrEqual(intervalLabel.frame.maxX, intervalControl.frame.minX)
-            XCTAssertLessThanOrEqual(intervalControl.frame.maxX, intervalRow.bounds.maxX + 1)
-            XCTAssertGreaterThan(intervalLabel.bounds.height, 0)
-            XCTAssertGreaterThan(intervalControl.bounds.height, 0)
+        for width: CGFloat in [320, 375, 393, 768] {
+            chart.frame = CGRect(x: 0, y: 0, width: width, height: 600)
+            chart.layoutIfNeeded()
+            XCTAssertLessThanOrEqual(tradingView.frame.maxX, mobit.frame.minX)
+            XCTAssertGreaterThanOrEqual(mobit.bounds.width, 44)
+            if width >= 375 {
+                XCTAssertEqual(mobit.bounds.width, 64, accuracy: 1)
+            }
+            XCTAssertLessThanOrEqual(more.frame.maxX, width)
+            for button in [tradingView, mobit, more] + chart.intervalButtons {
+                XCTAssertFalse(button.hasAmbiguousLayout)
+                XCTAssertEqual(button.convert(button.bounds, to: chart).midY, tradingView.frame.midY, accuracy: 1)
+                XCTAssertGreaterThanOrEqual(button.bounds.width + 1, button.intrinsicContentSize.width)
+            }
+            // 작은 화면에서도 기본 네 간격이 스크롤 없이 모두 보여야 한다.
+            let scroll = try XCTUnwrap(chart.intervalButtons.first?.superview?.superview as? UIScrollView)
+            XCTAssertGreaterThanOrEqual(scroll.frame.minX, mobit.frame.maxX)
+            XCTAssertLessThanOrEqual(scroll.frame.maxX, more.frame.minX)
+            XCTAssertGreaterThan(scroll.bounds.width, 0)
+            XCTAssertLessThanOrEqual(scroll.contentSize.width, scroll.bounds.width + 1)
+            XCTAssertGreaterThanOrEqual(scroll.contentSize.width + 1, chart.intervalButtons.last?.frame.maxX ?? 0)
         }
     }
 

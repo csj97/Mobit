@@ -18,79 +18,162 @@
                 <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" translatesAutoresizingMaskIntoConstraints="NO" id="qdY-o5-AKM">
                     <rect key="frame" x="0.0" y="118" width="393" height="666"/>
                     <subviews>
-                        <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="SyQ-yP-M9M">
-                            <rect key="frame" x="0.0" y="0.0" width="393" height="106.66666666666667"/>
+                        <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="SyQ-yP-M9M" userLabel="Chart Toolbar">
+                            <rect key="frame" x="0.0" y="0.0" width="393" height="40.5"/>
                             <subviews>
-                                <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalCompressionResistancePriority="749" text="차트 설정" lineBreakMode="tailTruncation" baselineAdjustment="alignCenters" minimumScaleFactor="0.85" translatesAutoresizingMaskIntoConstraints="NO" id="u4u-6t-dtv">
-                                    <rect key="frame" x="19.999999999999996" y="14" width="55.666666666666657" height="18"/>
-                                    <fontDescription key="fontDescription" type="boldSystem" pointSize="15"/>
-                                    <color key="textColor" name="trade_text_primary"/>
-                                    <nil key="highlightedColor"/>
-                                </label>
-                                <segmentedControl opaque="NO" contentMode="scaleToFill" selectedSegmentIndex="0" translatesAutoresizingMaskIntoConstraints="NO" id="chP-ck-Sel">
-                                    <rect key="frame" x="176" y="8" width="197" height="32"/>
-                                    <segments>
-                                        <segment title="TradingView"/>
-                                        <segment title="모빗 차트"/>
-                                    </segments>
+                                <button opaque="NO" contentMode="redraw" horizontalHuggingPriority="751" translatesAutoresizingMaskIntoConstraints="NO" id="chart-tv" customClass="TradeChartTabButton" customModule="Mobit" customModuleProvider="target">
+                                    <rect key="frame" x="6" y="0.0" width="88" height="40"/>
+                                    <fontDescription key="fontDescription" type="system" weight="medium" pointSize="12.5"/>
+                                    <inset key="contentEdgeInsets" minX="8" minY="0.0" maxX="8" maxY="0.0"/>
+                                    <state key="normal" title="TradingView"/>
                                     <connections>
-                                        <action selector="providerValueChanged:" destination="dXd-aJ-ljv" eventType="valueChanged" id="chP-vC-act"/>
+                                        <action selector="providerValueChanged:" destination="dXd-aJ-ljv" eventType="touchUpInside" id="chart-tv-tap"/>
                                     </connections>
-                                </segmentedControl>
-                                <stackView opaque="NO" contentMode="scaleToFill" alignment="center" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="Cz2-ng-KgL">
-                                    <rect key="frame" x="20" y="47" width="353" height="32"/>
+                                </button>
+                                <view userInteractionEnabled="NO" translatesAutoresizingMaskIntoConstraints="NO" id="chart-divider">
+                                    <rect key="frame" x="94" y="14" width="1" height="12"/>
+                                    <color key="backgroundColor" name="trade_separator"/>
+                                    <constraints>
+                                        <constraint firstAttribute="width" constant="1" id="chart-divider-width"/>
+                                        <constraint firstAttribute="height" constant="12" id="chart-divider-height"/>
+                                    </constraints>
+                                </view>
+                                <button opaque="NO" contentMode="redraw" translatesAutoresizingMaskIntoConstraints="NO" id="chart-mobit" customClass="TradeChartTabButton" customModule="Mobit" customModuleProvider="target">
+                                    <rect key="frame" x="95" y="0.0" width="64" height="40"/>
+                                    <constraints>
+                                        <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="44" id="mobit-min-width"/>
+                                        <constraint firstAttribute="width" priority="748" constant="64" id="mobit-preferred-width"/>
+                                    </constraints>
+                                    <fontDescription key="fontDescription" type="system" weight="medium" pointSize="12.5"/>
+                                    <inset key="contentEdgeInsets" minX="7" minY="0.0" maxX="7" maxY="0.0"/>
+                                    <state key="normal" title="모빗"/>
+                                    <connections>
+                                        <action selector="providerValueChanged:" destination="dXd-aJ-ljv" eventType="touchUpInside" id="chart-mobit-tap"/>
+                                    </connections>
+                                </button>
+                                <button opaque="NO" buttonType="system" translatesAutoresizingMaskIntoConstraints="NO" id="chart-info">
+                                    <rect key="frame" x="159" y="0.0" width="26" height="40"/>
+                                    <color key="tintColor" name="trade_text_secondary"/>
+                                    <constraints>
+                                        <constraint firstAttribute="width" constant="26" id="chart-info-width"/>
+                                    </constraints>
+                                    <state key="normal" image="info.circle" catalog="system">
+                                        <preferredSymbolConfiguration key="preferredSymbolConfiguration" configurationType="pointSize" pointSize="13"/>
+                                    </state>
+                                    <connections>
+                                        <action selector="didTapChartInfoButton" destination="dXd-aJ-ljv" eventType="touchUpInside" id="chart-info-tap"/>
+                                    </connections>
+                                </button>
+                                <scrollView clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleToFill" showsHorizontalScrollIndicator="NO" showsVerticalScrollIndicator="NO" delaysContentTouches="NO" translatesAutoresizingMaskIntoConstraints="NO" id="interval-scroll">
+                                    <rect key="frame" x="249" y="0.0" width="110" height="40"/>
                                     <subviews>
-                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" horizontalCompressionResistancePriority="751" text="간격" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="NOg-xX-03U">
-                                            <rect key="frame" x="0.0" y="1.6666666666666856" width="24.333333333333332" height="17"/>
-                                            <fontDescription key="fontDescription" type="system" pointSize="14"/>
-                                            <color key="textColor" name="trade_text_primary"/>
-                                            <nil key="highlightedColor"/>
-                                        </label>
-                                        <segmentedControl opaque="NO" contentMode="scaleToFill" selectedSegmentIndex="1" translatesAutoresizingMaskIntoConstraints="NO" id="lXZ-QQ-p27">
-                                            <rect key="frame" x="32.333333333333343" y="0.0" width="257.66666666666663" height="32"/>
-                                            <segments>
-                                                <segment title="15m"/>
-                                                <segment title="1h"/>
-                                                <segment title="4h"/>
-                                                <segment title="1D"/>
-                                            </segments>
-                                            <connections>
-                                                <action selector="intervalValueChanged:" destination="dXd-aJ-ljv" eventType="valueChanged" id="KFV-t8-T56"/>
-                                            </connections>
-                                        </segmentedControl>
-                                        <button opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="252" horizontalCompressionResistancePriority="752" buttonType="system" translatesAutoresizingMaskIntoConstraints="NO" id="interval-more">
-                                            <rect key="frame" x="298" y="0.0" width="55" height="32"/>
-                                            <constraints>
-                                                <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="52" id="interval-more-width"/>
-                                            </constraints>
-                                            <fontDescription key="fontDescription" type="system" weight="medium" pointSize="14"/>
-                                            <color key="tintColor" name="trade_text_primary"/>
-                                            <state key="normal" title="더보기 ▾"/>
-                                            <connections>
-                                                <action selector="showIntervals" destination="dXd-aJ-ljv" eventType="touchUpInside" id="interval-more-action"/>
-                                            </connections>
-                                        </button>
+                                        <stackView opaque="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="interval-stack">
+                                            <rect key="frame" x="0.0" y="0.0" width="110" height="40"/>
+                                            <subviews>
+                                                <button opaque="NO" contentMode="redraw" horizontalHuggingPriority="751" translatesAutoresizingMaskIntoConstraints="NO" id="interval-0" customClass="TradeChartTabButton" customModule="Mobit" customModuleProvider="target">
+                                                    <rect key="frame" x="0" y="0.0" width="33" height="40"/>
+                                                    <fontDescription key="fontDescription" type="system" weight="medium" pointSize="12.5"/>
+                                                    <inset key="contentEdgeInsets" minX="5" minY="0.0" maxX="5" maxY="0.0"/>
+                                                    <state key="normal" title="15m"/>
+                                                    <connections>
+                                                        <action selector="intervalValueChanged:" destination="dXd-aJ-ljv" eventType="touchUpInside" id="interval-0-tap"/>
+                                                    </connections>
+                                                </button>
+                                                <button opaque="NO" contentMode="redraw" horizontalHuggingPriority="751" translatesAutoresizingMaskIntoConstraints="NO" id="interval-1" customClass="TradeChartTabButton" customModule="Mobit" customModuleProvider="target">
+                                                    <rect key="frame" x="33" y="0.0" width="25" height="40"/>
+                                                    <fontDescription key="fontDescription" type="system" weight="medium" pointSize="12.5"/>
+                                                    <inset key="contentEdgeInsets" minX="5" minY="0.0" maxX="5" maxY="0.0"/>
+                                                    <state key="normal" title="1h"/>
+                                                    <connections>
+                                                        <action selector="intervalValueChanged:" destination="dXd-aJ-ljv" eventType="touchUpInside" id="interval-1-tap"/>
+                                                    </connections>
+                                                </button>
+                                                <button opaque="NO" contentMode="redraw" horizontalHuggingPriority="751" translatesAutoresizingMaskIntoConstraints="NO" id="interval-2" customClass="TradeChartTabButton" customModule="Mobit" customModuleProvider="target">
+                                                    <rect key="frame" x="58" y="0.0" width="26" height="40"/>
+                                                    <fontDescription key="fontDescription" type="system" weight="medium" pointSize="12.5"/>
+                                                    <inset key="contentEdgeInsets" minX="5" minY="0.0" maxX="5" maxY="0.0"/>
+                                                    <state key="normal" title="4h"/>
+                                                    <connections>
+                                                        <action selector="intervalValueChanged:" destination="dXd-aJ-ljv" eventType="touchUpInside" id="interval-2-tap"/>
+                                                    </connections>
+                                                </button>
+                                                <button opaque="NO" contentMode="redraw" horizontalHuggingPriority="751" translatesAutoresizingMaskIntoConstraints="NO" id="interval-3" customClass="TradeChartTabButton" customModule="Mobit" customModuleProvider="target">
+                                                    <rect key="frame" x="84" y="0.0" width="26" height="40"/>
+                                                    <fontDescription key="fontDescription" type="system" weight="medium" pointSize="12.5"/>
+                                                    <inset key="contentEdgeInsets" minX="5" minY="0.0" maxX="5" maxY="0.0"/>
+                                                    <state key="normal" title="1D"/>
+                                                    <connections>
+                                                        <action selector="intervalValueChanged:" destination="dXd-aJ-ljv" eventType="touchUpInside" id="interval-3-tap"/>
+                                                    </connections>
+                                                </button>
+                                            </subviews>
+                                        </stackView>
                                     </subviews>
-                                </stackView>
+                                    <constraints>
+                                        <constraint firstItem="interval-stack" firstAttribute="leading" secondItem="interval-content" secondAttribute="leading" id="interval-left"/>
+                                        <constraint firstItem="interval-stack" firstAttribute="trailing" secondItem="interval-content" secondAttribute="trailing" id="interval-right"/>
+                                        <constraint firstItem="interval-stack" firstAttribute="top" secondItem="interval-content" secondAttribute="top" id="interval-top"/>
+                                        <constraint firstItem="interval-stack" firstAttribute="bottom" secondItem="interval-content" secondAttribute="bottom" id="interval-bottom"/>
+                                        <constraint firstItem="interval-stack" firstAttribute="height" secondItem="interval-frame" secondAttribute="height" id="interval-height"/>
+                                        <constraint firstItem="interval-stack" firstAttribute="width" secondItem="interval-frame" secondAttribute="width" priority="749" id="interval-width"/>
+                                    </constraints>
+                                    <viewLayoutGuide key="contentLayoutGuide" id="interval-content"/>
+                                    <viewLayoutGuide key="frameLayoutGuide" id="interval-frame"/>
+                                </scrollView>
+                                <button opaque="NO" contentMode="redraw" horizontalHuggingPriority="751" translatesAutoresizingMaskIntoConstraints="NO" id="interval-more" customClass="TradeChartTabButton" customModule="Mobit" customModuleProvider="target">
+                                    <rect key="frame" x="359" y="0.0" width="28" height="40"/>
+                                    <fontDescription key="fontDescription" type="system" weight="medium" pointSize="12.5"/>
+                                    <inset key="contentEdgeInsets" minX="5" minY="0.0" maxX="5" maxY="0.0"/>
+                                    <constraints>
+                                        <constraint firstAttribute="width" relation="greaterThanOrEqual" constant="28" id="more-width"/>
+                                    </constraints>
+                                    <color key="tintColor" name="trade_text_secondary"/>
+                                    <state key="normal" image="chevron.down" catalog="system">
+                                        <preferredSymbolConfiguration key="preferredSymbolConfiguration" configurationType="pointSize" pointSize="10" weight="semibold"/>
+                                    </state>
+                                    <connections>
+                                        <action selector="showIntervals" destination="dXd-aJ-ljv" eventType="touchUpInside" id="interval-more-tap"/>
+                                    </connections>
+                                </button>
+                                <view userInteractionEnabled="NO" translatesAutoresizingMaskIntoConstraints="NO" id="toolbar-line">
+                                    <rect key="frame" x="0.0" y="40" width="393" height="0.5"/>
+                                    <color key="backgroundColor" name="trade_separator"/>
+                                    <constraints>
+                                        <constraint firstAttribute="height" constant="0.5" id="toolbar-line-height"/>
+                                    </constraints>
+                                </view>
                             </subviews>
-                            <color key="backgroundColor" systemColor="systemBackgroundColor"/>
+                            <color key="backgroundColor" name="trade_surface"/>
                             <constraints>
-                                <constraint firstAttribute="trailing" secondItem="Cz2-ng-KgL" secondAttribute="trailing" constant="20" id="241-yJ-V1f"/>
-                                <constraint firstItem="Cz2-ng-KgL" firstAttribute="top" secondItem="chP-ck-Sel" secondAttribute="bottom" constant="8" id="2L7-gW-fm0"/>
-                                <constraint firstItem="u4u-6t-dtv" firstAttribute="leading" secondItem="SyQ-yP-M9M" secondAttribute="leading" constant="20" id="6OT-Rs-KdV"/>
-                                <constraint firstItem="chP-ck-Sel" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="u4u-6t-dtv" secondAttribute="trailing" constant="30" id="8sV-83-sPp"/>
-                                <constraint firstAttribute="bottom" secondItem="Cz2-ng-KgL" secondAttribute="bottom" constant="14" id="Njv-HF-dC7"/>
-                                <constraint firstItem="Cz2-ng-KgL" firstAttribute="leading" secondItem="SyQ-yP-M9M" secondAttribute="leading" constant="20" id="Pma-k8-7tm"/>
-                                <constraint firstAttribute="trailing" secondItem="chP-ck-Sel" secondAttribute="trailing" constant="20" id="Z3V-Zr-RzK"/>
-                                <constraint firstItem="chP-ck-Sel" firstAttribute="centerY" secondItem="u4u-6t-dtv" secondAttribute="centerY" id="a6S-vk-xZ4"/>
-                                <constraint firstItem="chP-ck-Sel" firstAttribute="top" secondItem="SyQ-yP-M9M" secondAttribute="top" constant="8" id="az6-b2-G6v"/>
+                                <constraint firstAttribute="height" constant="40.5" id="toolbar-height"/>
+                                <constraint firstItem="chart-tv" firstAttribute="leading" secondItem="SyQ-yP-M9M" secondAttribute="leading" constant="6" id="tv-left"/>
+                                <constraint firstItem="chart-divider" firstAttribute="leading" secondItem="chart-tv" secondAttribute="trailing" id="divider-left"/>
+                                <constraint firstItem="chart-divider" firstAttribute="centerY" secondItem="chart-tv" secondAttribute="centerY" id="divider-center"/>
+                                <constraint firstItem="chart-mobit" firstAttribute="leading" secondItem="chart-divider" secondAttribute="trailing" id="mobit-left"/>
+                                <constraint firstItem="chart-info" firstAttribute="leading" secondItem="chart-mobit" secondAttribute="trailing" id="info-left"/>
+                                <constraint firstItem="interval-scroll" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="chart-info" secondAttribute="trailing" id="interval-gap"/>
+                                <constraint firstItem="interval-more" firstAttribute="leading" secondItem="interval-scroll" secondAttribute="trailing" id="more-left"/>
+                                <constraint firstAttribute="trailing" secondItem="interval-more" secondAttribute="trailing" constant="6" id="more-right"/>
+                                <constraint firstItem="chart-tv" firstAttribute="top" secondItem="SyQ-yP-M9M" secondAttribute="top" id="chart-tv-top"/>
+                                <constraint firstItem="chart-tv" firstAttribute="bottom" secondItem="toolbar-line" secondAttribute="top" id="chart-tv-bottom"/>
+                                <constraint firstItem="chart-mobit" firstAttribute="top" secondItem="SyQ-yP-M9M" secondAttribute="top" id="chart-mobit-top"/>
+                                <constraint firstItem="chart-mobit" firstAttribute="bottom" secondItem="toolbar-line" secondAttribute="top" id="chart-mobit-bottom"/>
+                                <constraint firstItem="chart-info" firstAttribute="top" secondItem="SyQ-yP-M9M" secondAttribute="top" id="chart-info-top"/>
+                                <constraint firstItem="chart-info" firstAttribute="bottom" secondItem="toolbar-line" secondAttribute="top" id="chart-info-bottom"/>
+                                <constraint firstItem="interval-scroll" firstAttribute="top" secondItem="SyQ-yP-M9M" secondAttribute="top" id="interval-scroll-top"/>
+                                <constraint firstItem="interval-scroll" firstAttribute="bottom" secondItem="toolbar-line" secondAttribute="top" id="interval-scroll-bottom"/>
+                                <constraint firstItem="interval-more" firstAttribute="top" secondItem="SyQ-yP-M9M" secondAttribute="top" id="interval-more-top"/>
+                                <constraint firstItem="interval-more" firstAttribute="bottom" secondItem="toolbar-line" secondAttribute="top" id="interval-more-bottom"/>
+                                <constraint firstItem="toolbar-line" firstAttribute="leading" secondItem="SyQ-yP-M9M" secondAttribute="leading" id="line-left"/>
+                                <constraint firstAttribute="trailing" secondItem="toolbar-line" secondAttribute="trailing" id="line-right"/>
+                                <constraint firstAttribute="bottom" secondItem="toolbar-line" secondAttribute="bottom" id="line-bottom"/>
                             </constraints>
                         </view>
                         <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="pA0-hL-ZvP" userLabel="Chart ContainerView">
-                            <rect key="frame" x="0.0" y="106.66666666666669" width="393" height="559.33333333333326"/>
+                            <rect key="frame" x="0.0" y="40.5" width="393" height="625.5"/>
                             <subviews>
                                 <wkWebView contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="cdq-g9-sAC">
-                                    <rect key="frame" x="0.0" y="0.0" width="393" height="559.33333333333337"/>
+                                    <rect key="frame" x="0.0" y="0.0" width="393" height="625.5"/>
                                     <color key="backgroundColor" name="chart_background"/>
                                     <wkWebViewConfiguration key="configuration">
                                         <audiovisualMediaTypes key="mediaTypesRequiringUserActionForPlayback" none="YES"/>
@@ -98,7 +181,7 @@
                                     </wkWebViewConfiguration>
                                 </wkWebView>
                                 <view hidden="YES" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="drx-qS-2eg">
-                                    <rect key="frame" x="0.0" y="0.0" width="393" height="559.33333333333337"/>
+                                    <rect key="frame" x="0.0" y="0.0" width="393" height="625.5"/>
                                     <color key="backgroundColor" name="trade_background"/>
                                 </view>
                             </subviews>
@@ -117,10 +200,10 @@
                     </subviews>
                 </stackView>
                 <view hidden="YES" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="chart-tip" userLabel="Mobit Chart Tip">
-                    <rect key="frame" x="20" y="165" width="353" height="56"/>
+                    <rect key="frame" x="20" y="166" width="353" height="56"/>
                     <subviews>
                         <imageView userInteractionEnabled="NO" contentMode="scaleToFill" image="arrowtriangle.up.fill" catalog="system" translatesAutoresizingMaskIntoConstraints="NO" id="chart-tip-arrow">
-                            <rect key="frame" x="297" y="-7" width="16" height="10"/>
+                            <rect key="frame" x="99" y="-7" width="16" height="10"/>
                             <color key="tintColor" name="trade_text_primary"/>
                             <constraints>
                                 <constraint firstAttribute="width" constant="16" id="tip-arrow-width"/>
@@ -150,7 +233,6 @@
                     <color key="backgroundColor" name="trade_text_primary"/>
                     <constraints>
                         <constraint firstItem="chart-tip-arrow" firstAttribute="top" secondItem="chart-tip" secondAttribute="top" constant="-7" id="tip-arrow-top"/>
-                        <constraint firstAttribute="trailing" secondItem="chart-tip-arrow" secondAttribute="centerX" constant="48" id="tip-arrow-right"/>
                         <constraint firstItem="chart-tip-message" firstAttribute="leading" secondItem="chart-tip" secondAttribute="leading" constant="14" id="tip-text-left"/>
                         <constraint firstItem="chart-tip-message" firstAttribute="top" secondItem="chart-tip" secondAttribute="top" constant="10" id="tip-text-top"/>
                         <constraint firstAttribute="bottom" secondItem="chart-tip-message" secondAttribute="bottom" constant="10" id="tip-text-bottom"/>
@@ -164,9 +246,10 @@
             <viewLayoutGuide key="safeArea" id="mZC-xE-jaU"/>
             <color key="backgroundColor" name="trade_background"/>
             <constraints>
-                <constraint firstItem="chart-tip" firstAttribute="top" secondItem="Cz2-ng-KgL" secondAttribute="top" id="tip-top"/>
-                <constraint firstItem="chart-tip" firstAttribute="leading" secondItem="Cz2-ng-KgL" secondAttribute="leading" id="tip-leading"/>
-                <constraint firstItem="chart-tip" firstAttribute="trailing" secondItem="Cz2-ng-KgL" secondAttribute="trailing" id="tip-trailing"/>
+                <constraint firstItem="chart-tip-arrow" firstAttribute="centerX" secondItem="chart-mobit" secondAttribute="centerX" id="tip-center"/>
+                <constraint firstItem="chart-tip" firstAttribute="top" secondItem="SyQ-yP-M9M" secondAttribute="bottom" constant="7" id="tip-top"/>
+                <constraint firstItem="chart-tip" firstAttribute="leading" secondItem="SyQ-yP-M9M" secondAttribute="leading" constant="20" id="tip-leading"/>
+                <constraint firstItem="chart-tip" firstAttribute="trailing" secondItem="SyQ-yP-M9M" secondAttribute="trailing" constant="-20" id="tip-trailing"/>
                 <constraint firstItem="mZC-xE-jaU" firstAttribute="leading" secondItem="qdY-o5-AKM" secondAttribute="leading" id="Jvk-Sd-Mvw"/>
                 <constraint firstItem="mZC-xE-jaU" firstAttribute="trailing" secondItem="qdY-o5-AKM" secondAttribute="trailing" id="RTG-Iv-IWx"/>
                 <constraint firstItem="qdY-o5-AKM" firstAttribute="bottom" secondItem="mZC-xE-jaU" secondAttribute="bottom" id="aeu-dK-aIB"/>
@@ -177,11 +260,11 @@
                 <outlet property="chartTipView" destination="chart-tip" id="tip-view-outlet"/>
                 <outlet property="chartTipLabel" destination="chart-tip-message" id="tip-label-outlet"/>
                 <outlet property="chartTipCloseButton" destination="chart-tip-close" id="tip-button-outlet"/>
-                <outlet property="chartSettingsTitleLabel" destination="u4u-6t-dtv" id="c1L-tt-i7f"/>
-                <outlet property="intervalTitleLabel" destination="NOg-xX-03U" id="interval-title-outlet"/>
-                <outlet property="intervalSegmentedControl" destination="lXZ-QQ-p27" id="6KQ-TB-rHB"/>
+                <outlet property="tradingViewButton" destination="chart-tv" id="tv-outlet"/>
+                <outlet property="mobitButton" destination="chart-mobit" id="mobit-outlet"/>
+                <outlet property="chartInfoButton" destination="chart-info" id="info-outlet"/>
+                <outlet property="intervalStackView" destination="interval-stack" id="interval-stack-outlet"/>
                 <outlet property="intervalMoreButton" destination="interval-more" id="interval-more-outlet"/>
-                <outlet property="providerSegmentedControl" destination="chP-ck-Sel" id="Ddg-9r-yPZ"/>
                 <outlet property="settingsContainerView" destination="SyQ-yP-M9M" id="2Tm-V3-djv"/>
                 <outlet property="webView" destination="cdq-g9-sAC" id="A9h-U7-P7q"/>
             </connections>
@@ -190,6 +273,14 @@
     </objects>
     <resources>
         <image name="arrowtriangle.up.fill" catalog="system" width="128" height="111"/>
+        <image name="chevron.down" catalog="system" width="128" height="70"/>
+        <image name="info.circle" catalog="system" width="128" height="123"/>
+        <namedColor name="trade_surface">
+            <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </namedColor>
+        <namedColor name="trade_separator">
+            <color white="0.9" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
+        </namedColor>
         <image name="xmark" catalog="system" width="128" height="113"/>
         <systemColor name="systemBackgroundColor">
             <color white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>

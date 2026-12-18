@@ -1,0 +1,156 @@
+---
+import '../styles/site.css'
+import { store, campaign, links, board, privacy } from '../lib/data'
+import Icon from './Icon.astro'
+import font from '@sun-typeface/suit/fonts/variable/woff2/SUIT-Variable.woff2?url'
+interface Props {
+  title: string
+  description: string
+  crumb?: string
+  source?: string
+  image?: string
+}
+const { title, description, crumb, source = 'home', image = '/images/share.jpg' } = Astro.props
+const absolute = (path: string) => new URL(path, Astro.site).href
+const canonical = absolute(Astro.url.pathname)
+const home = Astro.url.pathname === '/'
+const schema = home
+  ? [
+      { '@type': 'WebSite', name: '모빗 MOBIT', url: canonical, inLanguage: 'ko-KR' },
+      {
+        '@type': 'SoftwareApplication',
+        name: '모빗 MOBIT',
+        alternateName: ['MOBIT(모의비트)', '모의비트'],
+        description,
+        applicationCategory: 'FinanceApplication',
+        operatingSystem: 'iOS',
+        url: canonical,
+        downloadUrl: store,
+        image: absolute('/icon.png'),
+        screenshot: absolute('/images/store-01-chart.webp'),
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'KRW', url: store },
+      },
+    ]
+  : [
+      { '@type': 'WebPage', url: canonical, name: title, description, inLanguage: 'ko-KR' },
+      {
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: '모빗', item: absolute('/') },
+          { '@type': 'ListItem', position: 2, name: crumb, item: canonical },
+        ],
+      },
+    ]
+---
+
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta
+      name="robots"
+      content={import.meta.env.INDEXABLE ? 'index,follow,max-image-preview:large' : 'noindex,follow'}
+    />
+    <link rel="canonical" href={canonical} />
+    <link rel="icon" type="image/png" href="/icon.png" />
+    <link rel="apple-touch-icon" href="/icon.png" />
+    <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
+    <meta name="apple-itunes-app" content="app-id=6747009759" />
+    <meta name="theme-color" content="#ffffff" />
+    {
+      import.meta.env.PUBLIC_GOOGLE_VERIFICATION && (
+        <meta name="google-site-verification" content={import.meta.env.PUBLIC_GOOGLE_VERIFICATION} />
+      )
+    }
+    {
+      import.meta.env.PUBLIC_NAVER_VERIFICATION && (
+        <meta name="naver-site-verification" content={import.meta.env.PUBLIC_NAVER_VERIFICATION} />
+      )
+    }
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="모빗 MOBIT" />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={absolute(image)} />
+    <meta property="og:image:alt" content="모빗 코인 모의투자 앱 화면" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={absolute(image)} />
+    <script
+      is:inline
+      type="application/ld+json"
+      set:html={JSON.stringify({ '@context': 'https://schema.org', '@graph': schema }).replaceAll(
+        '<',
+        '\\u003c',
+      )}
+    />
+  </head>
+  <body>
+    <a class="skip" href="#main">본문 바로가기</a>
+    <header>
+      <div class="wrap bar">
+        <a href="/" class="brand" aria-label="모빗 홈"><span></span>MOBIT</a>
+        <nav id="nav" aria-label="주 메뉴">
+          {links.map(([id, label]) => <a href={'/#' + id}>{label}</a>)}
+        </nav>
+        <a href={campaign(source)} class="get">앱 다운로드 <Icon name="down" size={17} /></a>
+        <button id="toggle" aria-controls="nav" aria-expanded="false" aria-label="메뉴 열기"
+          ><Icon name="menu" size={25} /><Icon name="close" size={25} /></button
+        >
+      </div>
+    </header>
+    <main id="main"><slot /></main>
+    <footer>
+      <div class="wrap">
+        <div class="footrow">
+          <a href="/" class="brand" aria-label="모빗 홈"><span></span>MOBIT</a>
+          <div class="footlinks">
+            <a href="/#faq">자주 묻는 질문</a>
+            <a href={board}>이용자 게시판</a>
+            <a href="mailto:whtjdwo78@naver.com">고객 지원</a>
+            <a href={privacy}>앱 개인정보 처리방침</a>
+          </div>
+        </div>
+        <p>
+          모빗은 업비트·빗썸과 독립적으로 운영되는 모의투자 앱입니다. 실제 주문이나 입출금은 이루어지지
+          않습니다.<br />모의투자 결과는 실제 수익을 보장하지 않으며, 이 사이트는 투자 권유를 목적으로 하지
+          않습니다.
+        </p>
+        <small>© MOBIT · <a href="/SUIT-LICENSE.txt">SUIT License</a></small>
+      </div>
+    </footer>
+    <script>
+      const menu = document.querySelector<HTMLButtonElement>('#toggle')!
+      function setMenu(open: boolean) {
+        menu.setAttribute('aria-expanded', String(open))
+        menu.setAttribute('aria-label', open ? '메뉴 닫기' : '메뉴 열기')
+        document.querySelector('#nav')!.classList.toggle('expanded', open)
+      }
+      menu.onclick = () => setMenu(menu.getAttribute('aria-expanded') !== 'true')
+      document.addEventListener('click', (e) => {
+        if (!(e.target instanceof Element && menu.contains(e.target))) setMenu(false)
+      })
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape' && menu.getAttribute('aria-expanded') === 'true') {
+          setMenu(false)
+          menu.focus()
+        }
+      })
+      document.querySelectorAll('dialog').forEach((d) => {
+        d.querySelector<HTMLButtonElement>('.dismiss')!.onclick = () => d.close()
+        d.onclick = (e) => {
+          if (e.target === d) d.close()
+        }
+      })
+      document.querySelectorAll<HTMLButtonElement>('.qr-open').forEach((b) => {
+        b.onclick = () => b.parentElement!.querySelector('dialog')!.showModal()
+      })
+    </script>
+  </body>
+</html>

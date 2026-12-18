@@ -35,14 +35,6 @@ function indicatorOptions(engine, { name, visible, calcParams, lines }) {
   return options;
 }
 
-// Pro가 테마 전환 때 다시 만드는 십자선 톱니바퀴도 목록과 같은 편집기를 연다.
-function useIndicatorSettingsIcon(engine) {
-  const icons = engine.getStyles().indicator.tooltip.icons;
-  if (!icons.some(icon => icon.id === "setting")) return;
-  const updated = icons.map(icon => icon.id === "setting" ? { ...icon, id: "mobitSettings" } : icon);
-  engine.setStyles({ indicator: { tooltip: { icons: updated } } });
-}
-
 function bindIndicatorEditor(engine, savedIndicator) {
   const labels = settings.indicatorLabels;
   const dialog = document.getElementById("indicator-editor");
@@ -207,13 +199,6 @@ function bindIndicatorEditor(engine, savedIndicator) {
     dialog.showModal();
     form.querySelector("section").scrollTop = 0;
   }
-
-  useIndicatorSettingsIcon(engine);
-  engine.subscribeAction(klinecharts.ActionType.OnTooltipIconClick, ({ iconId, indicatorName, paneId }) => {
-    if (iconId === "mobitSettings" && indicatorDefaults[indicatorName]) {
-      edit(indicatorName, paneId === "candle_pane");
-    }
-  });
 
   // Pro 0.1.1은 선택할 때 해당 그룹의 행을 교체하므로 새로 생긴 행에만 버튼을 붙인다.
   const listSelector = ".klinecharts-pro-indicator-modal-list";

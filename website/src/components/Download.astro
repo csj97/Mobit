@@ -1,0 +1,34 @@
+---
+import QRCode from 'qrcode'
+import Icon from './Icon.astro'
+import { campaign } from '../lib/data'
+const { source, qr = false } = Astro.props
+const link = campaign(source)
+const code =
+  qr &&
+  (await QRCode.toDataURL(campaign(source + '_qr'), { margin: 2, width: 324, errorCorrectionLevel: 'M' }))
+---
+
+<div class="download">
+  <a class="appbutton" href={link}><Icon name="apple" size={25} />App Store에서 다운로드</a>
+  {
+    qr && (
+      <>
+        <button class="qr-open" aria-label="다운로드 QR 코드 보기" aria-haspopup="dialog">
+          <Icon name="qr" size={26} />
+        </button>
+        <dialog class="qr-dialog" aria-label="모빗 앱 다운로드">
+          <button class="dismiss" aria-label="닫기">
+            <Icon name="close" />
+          </button>
+          <h2>모빗 앱 다운로드</h2>
+          <p>iPhone 카메라로 QR 코드를 스캔하세요.</p>
+          <img src={code} width="224" height="224" alt="모빗 App Store 다운로드 QR 코드" />
+          <a class="more" href={link}>
+            App Store 열기 <Icon name="arrow" size={18} />
+          </a>
+        </dialog>
+      </>
+    )
+  }
+</div>

@@ -1,0 +1,16 @@
+---
+import { screens } from '../lib/data'
+const { index, front = false } = Astro.props
+const [file, alt] = screens[index]
+---
+
+<div class:list={['phone', { front }]}>
+  <img
+    src={'/images/' + file + '.webp'}
+    alt={alt}
+    width="750"
+    height="1631"
+    fetchpriority={front ? 'high' : 'auto'}
+  />
+  <i></i>
+</div>

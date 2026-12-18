@@ -270,7 +270,6 @@ window.updateChart = function(next) {
   if (chart && (chart.getTheme() !== next.theme || previous.rise !== next.rise || previous.fall !== next.fall)) {
     chart.setTheme(next.theme);
     chart.setStyles(marketStyles());
-    if (updateBar) useIndicatorSettingsIcon(chartEngine());
   }
   if (!next.active) {
     document.getElementById("indicator-editor").close();

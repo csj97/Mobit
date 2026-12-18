@@ -1,0 +1,39 @@
+---
+import Layout from '../../components/Layout.astro'
+import Calculator from '../../components/Calculator.astro'
+import Download from '../../components/Download.astro'
+import { tools } from '../../lib/tools'
+import { guides } from '../../lib/guides'
+export function getStaticPaths() {
+  return tools.map((tool) => ({ params: { slug: tool.slug }, props: { tool } }))
+}
+const { tool: t } = Astro.props
+---
+
+<Layout
+  title={t.title + ' – 계산 방법과 예시 | 모빗 MOBIT'}
+  description={t.desc}
+  crumb={t.title}
+  source={t.slug}
+>
+  <article class="wrap block toolpage">
+    <a class="more" href="/#calculator">← 모빗 코인 계산기</a>
+    <h1>{t.title}</h1><p>{t.desc}</p>
+    <Calculator selected={t.slug} />
+    <section>
+      <h2>계산 방법</h2><p>{t.formula}</p>
+      <h2>계산 예시</h2><p>{t.example}</p>
+      <a class="more" href={'/guide/' + t.guide + '/'}>{guides.find((g) => g.slug === t.guide)?.title} →</a>
+    </section>
+    <Download source={t.slug} qr />
+  </article>
+</Layout>
+<style>
+  section {
+    margin: 44px 0;
+    max-width: 760px;
+  }
+  section p {
+    margin-bottom: 28px;
+  }
+</style>

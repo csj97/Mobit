@@ -110,7 +110,7 @@ html.expanded #chart .klinecharts-pro-period-bar .symbol { display: none; }
   #indicator-editor section { padding-inline: 9px; }
   #indicator-editor .lines > div { column-gap: 3px; }
   #indicator-editor .lines.variable > div { grid-template-columns: 30px minmax(0,1fr) 36px 21% 29%; }
-  #indicator-editor select { padding-inline: 1px; font-size: 13px; }
+  #indicator-editor select { padding-inline: 1px; font: 13px MobitChart, sans-serif; }
 }
 
 /* 거래 정보는 도구 모음·작도 레이어와 별개로 유지한다. */

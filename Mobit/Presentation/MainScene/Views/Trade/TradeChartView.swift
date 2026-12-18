@@ -13,19 +13,25 @@ import RxSwift
 final class TradeChartView: UIView {
   
   @IBOutlet weak var settingsContainerView: UIView!
-  @IBOutlet weak var chartSettingsTitleLabel: UILabel!
-  // 봉 간격 항목을 앱 언어에 맞춰 표시한다.
-  @IBOutlet private weak var intervalTitleLabel: UILabel!
-  @IBOutlet weak var intervalSegmentedControl: UISegmentedControl!
+  // 차트 제공자별 선택 상태를 표시한다.
+  @IBOutlet weak var tradingViewButton: UIButton!
+  // 짧은 탭 이름과 별도로 접근성에는 차트 이름 전체를 전달한다.
+  @IBOutlet weak var mobitButton: UIButton!
+  // 차트 설정 안내를 두 차트에서 모두 열 수 있다.
+  @IBOutlet private weak var chartInfoButton: UIButton!
+  // 사용자가 저장한 순서대로 네 개의 바로가기를 배치한다.
+  @IBOutlet private weak var intervalStackView: UIStackView!
+  // 아웃렛 컬렉션의 연결 순서 대신 실제 화면 순서를 따른다.
+  var intervalButtons: [UIButton] {
+    intervalStackView.arrangedSubviews.compactMap { $0 as? UIButton }
+  }
   // 바로가기에 없는 간격이 선택되면 버튼에 현재 간격을 표시한다.
   @IBOutlet weak var intervalMoreButton: UIButton!
-  // 거래 상세에서 차트 제공자를 전환한다.
-  @IBOutlet weak var providerSegmentedControl: UISegmentedControl!
-  // 차트 높이를 바꾸지 않고 봉 간격 행 위에 첫 이용 안내를 띄운다.
+  // 모빗 탭 아래에서 차트 높이를 바꾸지 않고 첫 이용 안내를 띄운다.
   @IBOutlet private weak var chartTipView: UIView!
   // 현물과 선물에 맞는 거래 표시 기능을 소개한다.
   @IBOutlet private weak var chartTipLabel: UILabel!
-  // 안내 아래의 봉 간격 선택을 다시 사용할 수 있게 한다.
+  // 최초 안내만 닫고 현재 차트 설정은 유지한다.
   @IBOutlet private weak var chartTipCloseButton: UIButton!
   @IBOutlet weak var webView: WKWebView!
     
@@ -138,22 +144,13 @@ final class TradeChartView: UIView {
 	self.backgroundColor = .mobitColors(.tradeBackground)
 	self.webView.backgroundColor = .mobitColors(.chartBackground)
 	self.webView.scrollView.backgroundColor = .mobitColors(.chartBackground)
-	self.settingsContainerView.backgroundColor = .mobitColors(.tradeSurface)
-	self.settingsContainerView.layer.cornerRadius = 0
-	self.settingsContainerView.layer.borderWidth = 0.5
-	self.updateResolvedColors()
-	self.chartSettingsTitleLabel.textColor = .mobitColors(.tradeTextPrimary)
-	self.configureSegmentedControl(self.intervalSegmentedControl)
-    configureSegmentedControl(providerSegmentedControl)
-    chartSettingsTitleLabel.text = FuturesText.text("chart_settings")
-    intervalTitleLabel.text = FuturesText.text("chart_interval")
-    providerSegmentedControl.setTitle(FuturesText.text("chart_mobit"), forSegmentAt: 1)
-    providerSegmentedControl.accessibilityLabel = FuturesText.text("chart_provider")
-    providerSegmentedControl.selectedSegmentIndex = selectedProvider == .tradingView ? 0 : 1
+    mobitButton.setTitle(FuturesText.text("chart_mobit_short"), for: .normal)
+    mobitButton.accessibilityLabel = FuturesText.text("chart_mobit")
+    chartInfoButton.accessibilityLabel = FuturesText.text("chart_settings_info_title")
+    updateProviderButtons()
     chartTipView.layer.cornerRadius = 10
     chartTipLabel.text = FuturesText.text(portfolio?.isFutures == true ? "chart_tip_futures" : "chart_tip_spot")
     chartTipCloseButton.accessibilityLabel = FuturesText.text("chart_tip_close")
-	self.configureChartInfoButton()
     intervalMoreButton.accessibilityLabel = FuturesText.text("chart_interval_more")
     updateIntervalControls()
   }
@@ -163,57 +160,18 @@ final class TradeChartView: UIView {
     (fullScreenController?.traitCollection ?? traitCollection).userInterfaceStyle == .dark ? .dark : .light
   }
 
-  private func configureSegmentedControl(_ segmentedControl: UISegmentedControl) {
-	segmentedControl.backgroundColor = .mobitColors(.tradeControlSurface)
-	segmentedControl.selectedSegmentTintColor = .mobitColors(.segmentSelected)
-	segmentedControl.setTitleTextAttributes(
-	  [.foregroundColor: UIColor.mobitColors(.tradeTextSecondary)],
-	  for: .normal
-	)
-	segmentedControl.setTitleTextAttributes(
-	  [.foregroundColor: UIColor.mobitColors(.tradeTextPrimary)],
-	  for: .selected
-	)
+  private func updateProviderButtons() {
+    tradingViewButton.isSelected = selectedProvider == .tradingView
+    mobitButton.isSelected = selectedProvider == .klineChart
   }
 
   override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-	super.traitCollectionDidChange(previousTraitCollection)
-	guard previousTraitCollection?.hasDifferentColorAppearance(comparedTo: traitCollection) == true else { return }
-	updateResolvedColors()
-	configureSegmentedControl(intervalSegmentedControl)
-    configureSegmentedControl(providerSegmentedControl)
-	// 앱 테마가 바뀌면 차트도 같은 테마로 다시 그린다
-	updateChartVisibility()
+    super.traitCollectionDidChange(previousTraitCollection)
+    guard previousTraitCollection?.hasDifferentColorAppearance(comparedTo: traitCollection) == true else { return }
+    updateChartVisibility()
   }
 
-  private func updateResolvedColors() {
-	self.backgroundColor = .mobitColors(.tradeBackground)
-	self.settingsContainerView.backgroundColor = .mobitColors(.tradeSurface)
-	self.chartSettingsTitleLabel.textColor = .mobitColors(.tradeTextPrimary)
-	self.chartInfoButton.tintColor = .mobitColors(.tradeTextTertiary)
-	self.settingsContainerView.layer.borderColor = UIColor.mobitColors(.tradeSeparator).resolvedColor(with: traitCollection).cgColor
-  }
-
-  private lazy var chartInfoButton: UIButton = {
-	let button = UIButton(type: .system)
-	let config = UIImage.SymbolConfiguration(pointSize: 16, weight: .regular)
-	button.setImage(UIImage(systemName: "info.circle", withConfiguration: config), for: .normal)
-	button.tintColor = .mobitColors(.tradeTextTertiary)
-	button.accessibilityLabel = FuturesText.text("chart_settings_info_title")
-	button.addTarget(self, action: #selector(didTapChartInfoButton), for: .touchUpInside)
-	return button
-  }()
-
-  private func configureChartInfoButton() {
-	self.settingsContainerView.addSubview(self.chartInfoButton)
-	self.chartInfoButton.snp.makeConstraints { make in
-	  make.leading.equalTo(self.chartSettingsTitleLabel.snp.trailing).offset(4)
-	  make.centerY.equalTo(self.chartSettingsTitleLabel)
-	  make.width.height.equalTo(20)
-	}
-  }
-
-  @objc private func didTapChartInfoButton() {
+  @IBAction private func didTapChartInfoButton() {
     dismissChartTip()
     self.ownerViewController()?.show(
       alertType: .onlyConfirm,
@@ -419,12 +377,13 @@ final class TradeChartView: UIView {
     chartTipView.isHidden = true
   }
 
-  @IBAction func providerValueChanged(_ sender: UISegmentedControl) {
+  @IBAction private func providerValueChanged(_ sender: UIButton) {
     dismissChartTip()
     // 한 웹뷰에서 문서를 교체해 이전 차트의 타이머와 구독도 함께 종료한다.
-    let provider: UserDataManager.TradingViewChartSettings.Provider = sender.selectedSegmentIndex == 0 ? .tradingView : .klineChart
+    let provider: UserDataManager.TradingViewChartSettings.Provider = sender === tradingViewButton ? .tradingView : .klineChart
     guard provider != selectedProvider else { return }
     chartSettings.provider = provider
+    updateProviderButtons()
     UserDataManager.tradingViewChartSettings = chartSettings
     candleFeed?.active = provider == .klineChart && isChartVisible
     loadChart()
@@ -433,15 +392,15 @@ final class TradeChartView: UIView {
   private func updateIntervalControls() {
     // 선택 간격과 바로가기 순서는 독립적으로 유지한다.
     let intervals = chartSettings.quickIntervals
-    for (index, interval) in intervals.enumerated() {
-      intervalSegmentedControl.setTitle(interval.title, forSegmentAt: index)
+    for (button, interval) in zip(intervalButtons, intervals) {
+      button.setTitle(interval.title, for: .normal)
+      button.isSelected = interval == chartSettings.interval
     }
-    // 목록에서만 선택한 간격도 차트 위에서 확인할 수 있어야 한다.
-    let index = intervals.firstIndex(of: chartSettings.interval)
-    intervalSegmentedControl.selectedSegmentIndex = index ?? UISegmentedControl.noSegment
-    // 바로가기에 있으면 기본 더보기 문구를 복원한다.
-    let title = index == nil ? chartSettings.interval.title : FuturesText.text("common_more")
-    intervalMoreButton.setTitle("\(title) ▾", for: .normal)
+    // 바로가기에 없는 주기는 더보기 버튼에 밑줄로 표시한다.
+    intervalMoreButton.isSelected = !intervals.contains(chartSettings.interval)
+    // 현재 간격이 이미 보이면 펼침 아이콘만 남겨 바로가기 공간을 확보한다.
+    intervalMoreButton.setTitle(intervalMoreButton.isSelected ? "\(chartSettings.interval.title) ▾" : nil, for: .normal)
+    intervalMoreButton.setImage(intervalMoreButton.isSelected ? nil : UIImage(systemName: "chevron.down"), for: .normal)
     intervalMoreButton.accessibilityValue = chartSettings.interval.title
     if let symbol { fullScreenController?.title = "\(symbol) · \(chartSettings.interval.title)" }
   }
@@ -462,9 +421,9 @@ final class TradeChartView: UIView {
     (window as? CustomWindow)?.registerLegacyPresentation(sheet)
   }
 
-  @IBAction func intervalValueChanged(_ sender: UISegmentedControl) {
-    guard chartSettings.quickIntervals.indices.contains(sender.selectedSegmentIndex) else { return }
-    selectInterval(chartSettings.quickIntervals[sender.selectedSegmentIndex])
+  @IBAction private func intervalValueChanged(_ sender: UIButton) {
+    guard let index = intervalButtons.firstIndex(of: sender) else { return }
+    selectInterval(chartSettings.quickIntervals[index])
   }
 
   private func selectInterval(_ interval: TradeChartInterval) {
@@ -479,6 +438,28 @@ final class TradeChartView: UIView {
     candleFeed?.interval = interval
     // Pro 0.1은 히스토리 요청 중 주기 전환을 무시하므로 새 문서로 이전 요청을 격리한다.
     loadChart()
+  }
+}
+
+/// 선택된 탭의 좌우 여백 안쪽에 밑줄을 표시한다.
+final class TradeChartTabButton: UIButton {
+  override func awakeFromNib() {
+    super.awakeFromNib()
+    setTitleColor(.mobitColors(.tradeTextSecondary), for: .normal)
+    setTitleColor(.mobitColors(.accentPrimary), for: .selected)
+  }
+
+  override var isSelected: Bool {
+    didSet { setNeedsDisplay() }
+  }
+
+  override func draw(_ rect: CGRect) {
+    super.draw(rect)
+    guard isSelected, let titleLabel else { return }
+    // 짧은 탭은 양쪽 8pt를 남기고 강조하되 긴 제목의 밑줄은 줄이지 않는다.
+    let underline = titleLabel.frame.union(bounds.insetBy(dx: 8, dy: 0))
+    currentTitleColor.setFill()
+    UIRectFill(CGRect(x: underline.minX, y: bounds.maxY - 2, width: underline.width, height: 2))
   }
 }
 

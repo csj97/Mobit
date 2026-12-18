@@ -1,0 +1,156 @@
+---
+import Layout from '../components/Layout.astro'
+import Download from '../components/Download.astro'
+import Icon from '../components/Icon.astro'
+import Calculator from '../components/Calculator.astro'
+import { faq, screens, board } from '../lib/data'
+import { guides } from '../lib/guides'
+import Phone from '../components/Phone.astro'
+import '../styles/home.css'
+---
+
+<Layout
+  title="모빗 MOBIT – 비트코인·코인 모의투자 앱 | 현물과 선물 롱·숏 연습"
+  description="실제 돈 없이 코인 투자를 연습하세요. 업비트·빗썸 실시간 시세로 비트코인 현물 매매와 선물 롱·숏을 연습하고 평단가와 손익을 확인하는 iPhone 모의투자 앱입니다."
+>
+  <section class="hero">
+    <div class="aura" aria-hidden="true"></div>
+    <div class="wrap stage">
+      <div class="pitch">
+        <h1>실제 돈 없이,<br /><em>코인 투자 연습</em></h1>
+        <p>업비트·빗썸 실시간 시세로<br />비트코인 현물부터 선물 롱·숏까지 연습하세요.</p>
+        <Download source="home" qr />
+      </div>
+      <div class="scene">
+        <div class="orb orb-one"></div><div class="orb orb-two"></div><div class="orb orb-three"></div>
+        <div class="orbit"></div>
+        <Phone index={1} />
+        <Phone index={0} front />
+        <div class="orb orb-four"></div>
+      </div>
+    </div>
+  </section>
+  <section class="wrap block" id="features">
+    <div class="blockhead">
+      <div><span class="eyebrow">주요 기능</span><h2>모빗을 한눈에</h2></div>
+      <div class="controls">
+        <button class="prev" aria-label="이전 화면"><Icon name="arrow" /></button><button
+          class="next"
+          aria-label="다음 화면"><Icon name="arrow" /></button>
+      </div>
+    </div>
+    <div class="screens" aria-label="모빗 앱 화면 8장">
+      {
+        screens.map(([file, alt]) => (
+          <button aria-label={alt + ' 크게 보기'} aria-haspopup="dialog">
+            <img src={'/images/store-' + file + '.webp'} loading="lazy" alt={alt} width="800" height="1739" />
+          </button>
+        ))
+      }
+    </div>
+    <dialog id="viewer" aria-label="앱 화면 크게 보기">
+      <button class="dismiss" aria-label="닫기"><Icon name="close" /></button>
+      <img alt="" width="800" height="1739" />
+      <div class="controls">
+        <button class="prev" aria-label="이전 화면"><Icon name="arrow" /></button>
+        <span aria-live="polite"></span><button class="next" aria-label="다음 화면"
+          ><Icon name="arrow" /></button
+        >
+      </div>
+    </dialog>
+  </section>
+  <section class="tinted" id="calculator">
+    <div class="wrap block">
+      <span class="eyebrow">코인 계산기</span><h2>주문 전에 계산해 보세요</h2>
+      <Calculator />
+    </div>
+  </section>
+  <section class="wrap block" id="guide">
+    <span class="eyebrow">투자 가이드</span><h2>첫 거래부터 차근차근</h2>
+    <div class="guides">
+      {
+        guides.map((g) => (
+          <a href={'/guide/' + g.slug + '/'}>
+            <div>
+              <img
+                loading="lazy"
+                width="750"
+                height="1631"
+                src={'/images/' + screens[g.screen][0] + '.webp'}
+                alt={screens[g.screen][1]}
+              />
+            </div>
+            <>
+              <h3>
+                {g.title}
+                <Icon name="arrow" size={21} />
+              </h3>
+              <p>{g.intro}</p>
+            </>
+          </a>
+        ))
+      }
+    </div>
+  </section>
+  <section class="wrap block questions" id="faq">
+    <div>
+      <span class="eyebrow">FAQ</span><h2>자주 묻는 질문</h2>
+      <a href={board} class="more">이용자 게시판 <Icon name="arrow" size={18} /></a>
+    </div>
+    <div>
+      {
+        faq.map(([question, answer]) => (
+          <details>
+            <>
+              <summary>
+                {question}
+                <Icon name="plus" />
+              </summary>
+              <p>{answer}</p>
+            </>
+          </details>
+        ))
+      }
+    </div>
+  </section>
+  <section class="finish">
+    <img src="/icon.png" width="86" height="86" loading="lazy" alt="모빗 앱 아이콘" />
+    <h2>첫 모의투자, 모빗에서 시작하세요</h2><Download source="home" />
+  </section>
+</Layout>
+<script>
+  const strip = document.querySelector<HTMLElement>('.screens')!
+  const viewer = document.querySelector<HTMLDialogElement>('#viewer')!
+  const cards = Array.from(strip.querySelectorAll('button'))
+  const prev = document.querySelector<HTMLButtonElement>('.blockhead .prev')!
+  const next = document.querySelector<HTMLButtonElement>('.blockhead .next')!
+  function update() {
+    prev.disabled = strip.scrollLeft < 2
+    next.disabled = strip.scrollLeft + strip.clientWidth >= strip.scrollWidth - 2
+  }
+  function move(direction: number) {
+    strip.scrollBy({ left: (cards[1].offsetLeft - cards[0].offsetLeft) * direction })
+  }
+  prev.onclick = () => move(-1)
+  next.onclick = () => move(1)
+  strip.addEventListener('scroll', update, { passive: true })
+  new ResizeObserver(update).observe(strip)
+  update()
+  let current = 0
+  function showScreen(i: number) {
+    current = (i + cards.length) % cards.length
+    const img = cards[current].querySelector('img')!
+    const preview = viewer.querySelector('img')!
+    preview.src = img.src
+    preview.alt = img.alt
+    viewer.querySelector('span')!.textContent = current + 1 + ' / ' + cards.length
+    if (!viewer.open) viewer.showModal()
+  }
+  cards.forEach((button, i) => (button.onclick = () => showScreen(i)))
+  viewer.querySelector<HTMLButtonElement>('.prev')!.onclick = () => showScreen(current - 1)
+  viewer.querySelector<HTMLButtonElement>('.next')!.onclick = () => showScreen(current + 1)
+  viewer.onkeydown = (e) => {
+    if (e.key === 'ArrowLeft') showScreen(current - 1)
+    if (e.key === 'ArrowRight') showScreen(current + 1)
+  }
+</script>

@@ -339,6 +339,7 @@
 "chart_indicator_sub" = "Sub";
 "chart_provider" = "Chart type";
 "chart_mobit" = "Mobit Chart";
+"chart_mobit_short" = "Mobit";
 "chart_tip_spot" = "See your trades and average buy price on Mobit Chart.";
 "chart_tip_futures" = "See your entry and estimated liquidation prices on Mobit Chart.";
 "chart_tip_close" = "Dismiss Mobit Chart tip";

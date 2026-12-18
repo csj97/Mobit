@@ -1,0 +1,361 @@
+---
+import { calculate } from '../lib/calculate.mjs'
+import { tools } from '../lib/tools'
+import Icon from './Icon.astro'
+const { selected } = Astro.props
+---
+
+<div class="calculator">
+  <div class="choices" role="group" aria-label="계산기 선택">
+    {
+      tools.map((t) => (
+        <a
+          class:list={{ active: (selected || tools[0].slug) === t.slug }}
+          href={'/calculator/' + t.slug + '/'}
+          aria-current={(selected || tools[0].slug) === t.slug ? (selected ? 'page' : 'true') : undefined}
+          data-slug={t.slug}
+        >
+          {t.name}
+        </a>
+      ))
+    }
+  </div>
+  {
+    tools
+      .filter((t) => !selected || selected === t.slug)
+      .map((t) => (
+        <form hidden={!selected && tools[0] !== t} data-kind={t.slug} aria-label={t.name} autocomplete="off">
+          <div class="inputs">
+            {t.slug === 'liquidation' && (
+              <fieldset>
+                <legend>포지션 방향</legend>
+                <label>
+                  <input type="radio" name="side" value="long" checked />롱
+                </label>
+                <label>
+                  <input type="radio" name="side" value="short" />숏
+                </label>
+              </fieldset>
+            )}
+            {t.fields.map(([title, unit, value], i) => (
+              <label for={t.slug + i}>
+                {title}
+                <span>
+                  <input
+                    id={t.slug + i}
+                    inputmode="decimal"
+                    type="text"
+                    maxlength="28"
+                    value={value}
+                    placeholder="0"
+                    required
+                  />
+                  {unit}
+                </span>
+              </label>
+            ))}
+            <div class="actions">
+              <button type="submit">계산하기</button>
+              <button type="reset">
+                <Icon name="reset" size={17} />
+                예시로 초기화
+              </button>
+            </div>
+          </div>
+          <div class="output">
+            <div role="status" aria-atomic="true">
+              {calculate(
+                t.slug,
+                t.fields.map((field) => field[2]),
+              ).map(([label, value]) => (
+                <div>
+                  {label}
+                  <strong>{value}</strong>
+                </div>
+              ))}
+            </div>
+            <noscript>계산 기능을 사용하려면 JavaScript를 켜 주세요.</noscript>
+            <small>
+              {t.slug === 'liquidation'
+                ? 'BTC·ETH 단일 진입 기준입니다. 모빗은 수수료·펀딩비 없이 증거금이 소진될 때 청산합니다. 실거래에는 적용할 수 없어요.'
+                : '수수료를 제외한 예시입니다. 같은 종목의 가격과 수량을 입력하세요.'}{' '}
+              1,000원 이상은 원 미만을 버려 표시합니다.
+            </small>
+            {!selected && (
+              <a class="more" href={'/calculator/' + t.slug + '/'}>
+                {t.name} 사용법 <Icon name="arrow" size={18} />
+              </a>
+            )}
+          </div>
+        </form>
+      ))
+  }
+</div>
+<script>
+  import { calculate, parseAmount } from '../lib/calculate.mjs'
+  const forms = document.querySelectorAll<HTMLFormElement>('form[data-kind]')
+  const choices = document.querySelectorAll<HTMLAnchorElement>('.choices a')
+  if (forms.length > 1) {
+    for (const a of choices)
+      a.onclick = (e) => {
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return
+        e.preventDefault()
+        choices.forEach((link) => {
+          link.classList.toggle('active', link === a)
+          link.setAttribute('aria-current', String(link === a))
+        })
+        forms.forEach((f) => (f.hidden = f.dataset.kind !== a.dataset.slug))
+      }
+  }
+  forms.forEach((f) => {
+    const fields = Array.from(f.querySelectorAll<HTMLInputElement>('input[type=text]'))
+    const output = f.querySelector<HTMLElement>('[role=status]')!
+    function update() {
+      output.replaceChildren()
+      fields.forEach((input) => input.removeAttribute('aria-invalid'))
+      try {
+        const raw = fields.map((input) => input.value)
+        const side = f.querySelector<HTMLInputElement>('input:checked')?.value
+        for (const [key, result] of calculate(f.dataset.kind, raw, side)) {
+          const row = document.createElement('div')
+          const value = document.createElement('strong')
+          value.textContent = result
+          row.append(key, value)
+          output.append(row)
+        }
+      } catch (e) {
+        output.textContent = (e as Error).message
+        for (const input of fields) {
+          try {
+            parseAmount(input.value)
+          } catch (error) {
+            input.setAttribute('aria-invalid', 'true')
+            output.textContent =
+              input.labels?.[0].firstChild?.textContent?.trim() + ' · ' + (error as Error).message
+            break
+          }
+        }
+      }
+    }
+    f.oninput = update
+    f.onsubmit = (e) => {
+      e.preventDefault()
+      update()
+      const invalid = f.querySelector<HTMLInputElement>('[aria-invalid]')
+      if (invalid) invalid.focus()
+      else output.scrollIntoView({ block: 'nearest' })
+    }
+    f.onreset = () => requestAnimationFrame(update)
+    fields.forEach((input) => {
+      input.onfocus = () => {
+        if (!input.hasAttribute('aria-invalid')) input.value = input.value.replaceAll(',', '')
+      }
+      input.onblur = () => {
+        if (!input.hasAttribute('aria-invalid'))
+          input.value = input.value
+            .trim()
+            .replaceAll(',', '')
+            .replace(/^\d+/, (s) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ','))
+      }
+    })
+    update()
+  })
+</script>
+<style>
+  .calculator {
+    margin-top: 32px;
+  }
+  .choices,
+  .actions,
+  fieldset {
+    display: flex;
+    gap: 10px;
+  }
+  .choices a,
+  .actions button {
+    border-radius: 12px;
+    font-weight: 740;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 12px 20px;
+  }
+  .choices a {
+    background: #ececf6;
+    color: #515368;
+  }
+  .choices a.active,
+  .actions [type='submit'] {
+    background: var(--purple);
+    color: white;
+  }
+  .actions [type='submit'] {
+    flex: 1;
+  }
+  .actions [type='reset'] {
+    border: 1px solid var(--line);
+  }
+  .actions button:hover,
+  .choices a:hover {
+    box-shadow: 0 4px 14px #31258122;
+  }
+  form:not([hidden]) {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    padding: 42px;
+    gap: 44px;
+    border: 1px solid var(--line);
+    background: white;
+    margin-top: 20px;
+    border-radius: 26px;
+  }
+  .inputs {
+    min-width: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 16px;
+    align-content: center;
+  }
+  label,
+  legend {
+    font-weight: 700;
+  }
+  label span {
+    display: flex;
+    align-items: center;
+    border: 1px solid #d9daea;
+    border-radius: 12px;
+    padding: 13px;
+    gap: 7px;
+    margin-top: 7px;
+    color: var(--dim);
+  }
+  label span:focus-within {
+    border-color: var(--purple);
+    box-shadow: 0 0 0 2px #6735e619;
+  }
+  label span:has([aria-invalid]) {
+    border-color: #c43636;
+  }
+  input[type='text'] {
+    width: 100%;
+    min-width: 0;
+    border: 0;
+    outline: 0;
+    font-size: 18px;
+    border-radius: 0;
+    padding: 0;
+    font-weight: 680;
+  }
+  fieldset {
+    padding: 0;
+    margin: 0;
+    border: 0;
+    align-items: center;
+    gap: 20px;
+  }
+  fieldset label {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: 53px;
+    cursor: pointer;
+  }
+  input[type='radio'] {
+    accent-color: var(--purple);
+    width: 19px;
+    height: 19px;
+    margin: 0;
+  }
+  .actions,
+  form[data-kind='profit'] .inputs label:last-of-type {
+    grid-column: 1/-1;
+  }
+  .output {
+    background: #f4f2ff;
+    border-radius: 18px;
+    padding: 32px;
+    align-content: center;
+    min-width: 0;
+  }
+  .output [role='status'] {
+    font-weight: 680;
+    scroll-margin-block: 100px;
+  }
+  .output :global([role='status'] div) {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  .output :global([role='status'] strong) {
+    text-align: right;
+  }
+  .output :global([role='status'] div:first-child) {
+    display: block;
+    margin-bottom: 18px;
+  }
+  .output :global([role='status'] div:first-child strong) {
+    display: block;
+    text-align: left;
+    color: var(--purple);
+    font-size: clamp(28px, 2.6vw, 36px);
+    letter-spacing: -0.04em;
+    font-weight: 860;
+  }
+  small {
+    display: block;
+    color: #61607a;
+    font-size: 14px;
+    margin-top: 16px;
+  }
+  .more {
+    margin-top: 18px;
+  }
+  @media (max-width: 960px) {
+    form:not([hidden]) {
+      grid-template-columns: 1fr;
+      gap: 20px;
+      padding: 24px;
+    }
+    .output {
+      padding: 24px;
+    }
+  }
+  @media (max-width: 600px) {
+    .choices {
+      gap: 6px;
+    }
+    .choices a {
+      flex: 1;
+      padding: 12px 0;
+      font-size: clamp(12px, 3.3vw, 15px);
+    }
+    .inputs {
+      gap: 16px;
+    }
+    form:not([hidden]) {
+      padding: 16px;
+      border-radius: 20px;
+    }
+    .inputs,
+    .actions {
+      grid-template-columns: 1fr;
+    }
+    .actions button {
+      padding: 12px 10px;
+      font-size: 14px;
+    }
+    .output {
+      padding: 18px;
+    }
+    .output [role='status'] {
+      font-size: 15px;
+    }
+    fieldset label {
+      height: 34px;
+    }
+  }
+</style>

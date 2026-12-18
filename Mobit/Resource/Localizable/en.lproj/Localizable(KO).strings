@@ -339,6 +339,7 @@
 "chart_indicator_sub" = "보조 지표";
 "chart_provider" = "차트 종류";
 "chart_mobit" = "모빗 차트";
+"chart_mobit_short" = "모빗";
 "chart_tip_spot" = "모빗 차트에서 내 매매 내역과 평균 매수가를 확인해 보세요.";
 "chart_tip_futures" = "모빗 차트에서 내 포지션의 진입가와 예상 청산가를 확인해 보세요.";
 "chart_tip_close" = "모빗 차트 안내 닫기";
