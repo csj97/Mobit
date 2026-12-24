@@ -85,7 +85,7 @@ enum BithumbTradeNetworkService {
   // 종목·봉 간격·조회 범위를 지정한 빗썸 분봉 요청을 정의한다.
   case fetchCandleListMinutes(market: String, unit: Int32, to: String?, count: Int?)
   // 종목과 조회 범위를 지정한 빗썸 일봉 요청을 정의한다.
-  case fetchCandleListDays(market: String, to: String?, count: Int?, convertingPriceUnit: String?)
+  case fetchCalendarCandles(market: String, period: CalendarCandlePeriod, to: String?, count: Int?, convertingPriceUnit: String?)
 }
 
 extension BithumbTradeNetworkService: TargetType {
@@ -97,8 +97,8 @@ extension BithumbTradeNetworkService: TargetType {
     switch self {
     case .fetchCandleListMinutes(_, let unit, _, _):
       return "/minutes/\(unit)"
-    case .fetchCandleListDays:
-      return "/days"
+    case .fetchCalendarCandles(_, let period, _, _, _):
+      return "/" + period.rawValue
     }
   }
 
@@ -118,7 +118,7 @@ extension BithumbTradeNetworkService: TargetType {
       }
       return .requestParameters(parameters: parameters, encoding: URLEncoding.queryString)
 
-    case .fetchCandleListDays(let market, let to, let count, let convertingPriceUnit):
+    case .fetchCalendarCandles(let market, _, let to, let count, let convertingPriceUnit):
       var parameters: [String: Any] = ["market": market]
       if let to {
         parameters["to"] = Self.candleToParameter(from: to)

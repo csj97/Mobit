@@ -8,6 +8,7 @@
 import XCTest
 import UIKit
 import WebKit
+import RxSwift
 @testable import Mobit
 
 final class MobitTests: XCTestCase {
@@ -35,35 +36,686 @@ final class MobitTests: XCTestCase {
         }
     }
 
+    func testChartFiltersExecutionsAndUsesRemainingSpotCost() throws {
+        // 동명 종목에서도 지정 거래소의 사용자 주문만 전달한다.
+        let pair = ExchangeMarketCodeConverter.pairID(fromDisplayMarket: "BTC/KRW", exchange: .bithumb)
+        // 동일 체결에서 거래소만 변경해 분리 여부를 검사한다.
+        var record = TransactionInfo(
+            exchange: .bithumb,
+            marketName: "BTC/KRW",
+            orderType: .ask,
+            executedTimestamp: 123,
+            executedPrice: 1100,
+            executedQuantity: 1,
+            executedAmount: 1100
+        )
+        // 사용자 체결가가 공통 금액 표기로 전달되는지 확인한다.
+        let trades = TradeChartPortfolio.executions([record], pair: pair)
+        XCTAssertEqual(trades.first?.buy, false)
+        XCTAssertEqual(trades.first?.price, "1,100")
+        record.exchange = .upbit
+        XCTAssertTrue(TradeChartPortfolio.executions([record], pair: pair).isEmpty)
+        // 부분 매도 이후 잔여 수량에 대한 평가손익을 확인한다.
+        let holding = CryptoTransactionDataModel.CryptoTransactionStaticData(
+            exchange: .bithumb,
+            marketName: "BTC/KRW",
+            cryptoName: nil,
+            holdingQuantity: 2,
+            averageBuyPrice: 1000,
+            buyAmount: 2000
+        )
+        // 남은 보유 수량으로 평단과 손익을 계산한다.
+        let position = try XCTUnwrap(TradeChartPortfolio.spotPosition(holding, price: 1100))
+        XCTAssertEqual(position.quantity, "2")
+        XCTAssertEqual(position.entry.text, "1,000")
+        XCTAssertEqual(position.pnl, "200")
+        XCTAssertNil(TradeChartPortfolio.spotPosition(nil, price: 1100))
+    }
+
     @MainActor
-    func testTradeChartIntervalRowKeepsLabelWidthAcrossScreenSizes() throws {
-        // 네트워크 구성을 실행하지 않고 실제 XIB의 간격 행을 검사한다.
-        let chartView = try XCTUnwrap(
-            UINib(nibName: "TradeChartView", bundle: Bundle(for: TradeChartView.self))
-                .instantiate(withOwner: nil, options: nil).first as? TradeChartView
-        )
-        // 간격 선택 컨트롤의 실제 배치 결과를 확인한다.
-        let intervalControl = try XCTUnwrap(chartView.intervalSegmentedControl)
-        // 라벨과 선택 컨트롤이 가로 공간을 나누는 행이다.
-        let intervalRow = try XCTUnwrap(intervalControl.superview as? UIStackView)
-        // 짧은 제목이 남는 가로 공간 때문에 늘어나지 않아야 한다.
-        let intervalLabel = try XCTUnwrap(
-            intervalRow.arrangedSubviews.compactMap { $0 as? UILabel }.first
-        )
+    func testLocalChartPortfoliosInWebKit() async throws {
+        // 실제 사용자 데이터와 분리해 표시 기본값과 재진입을 확인한다.
+        let keys = [
+            UserDataManager.Keys.tradingViewChartSettings, "funnest.layout.v1.upbit.BTC/KRW", "funnest.indicators.v1",
+            "funnest.preferences.v1", "klineChart.preferences.v1",
+            "funnest.visibility.spot.v1", "funnest.visibility.futures.v1",
+            "klineChart.visibility.spot.v1", "klineChart.visibility.futures.v1",
+            "klineChart.indicators.v1", "klineChart.drawings.v2.upbit.BTC/KRW"
+        ]
+        // 테스트를 마친 뒤 원래 선택을 복원한다.
+        let saved = keys.map { UserDefaults.standard.object(forKey: $0) }
+        for key in keys { UserDefaults.standard.removeObject(forKey: key) }
+        defer {
+            for (key, value) in zip(keys, saved) { UserDefaults.standard.set(value, forKey: key) }
+        }
+        UserDefaults.standard.set([String: String](), forKey: "klineChart.drawings.v2.upbit.BTC/KRW")
+        UserDataManager.tradingViewChartSettings.chartProvider = .funnest
+        #if DEBUG
+        // 전환 검증 중에는 차트 선택 이벤트를 외부로 보내지 않는다.
+        let previousEvent = MobitAnalyticsUtil.eventCallBack
+        MobitAnalyticsUtil.eventCallBack = { _, _ in }
+        defer { MobitAnalyticsUtil.eventCallBack = previousEvent }
+        #endif
+        // 선택한 한 시간 봉 안의 여러 체결과 마지막 봉 이후의 체결을 구분한다.
+        let start: Int64 = 1_760_000_400_000
+        // 가격과 수량은 캔들 계산용 원본과 상세 표시용 문자열을 함께 보낸다.
+        func fill(_ index: Int, buy: Bool) -> TradeChartPortfolio.Execution {
+            .init(
+                time: start + Int64(index) * 3_600_000 + 3_000, buy: buy,
+                fillPrice: 100_000, fillQuantity: 1, price: "100,000", quantity: "1"
+            )
+        }
+        // 실제 장면에 연결해 WebKit의 차트 그리기와 리사이즈를 실행한다.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        // 창을 분리하면 다음 상품에 이전 원장 구독이 남지 않아야 한다.
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        for futures in [false, true] {
+            window.overrideUserInterfaceStyle = futures ? .dark : .light
+            // 평가값은 차트 시세와 무관하게 계좌의 검증된 시세를 사용한다.
+            let order = domesticFuturesOrder(side: .short, margin: 100_000, price: 100_000)
+            // 전량 종료를 구독 중인 화면에 전달한다.
+            let position = BehaviorSubject<TradeChartPortfolio.Position?>(value: futures
+                ? TradeChartPortfolio.futuresPosition(
+                    try FuturesCalculator.open(order),
+                    quotes: [order.instrument: .init(instrument: order.instrument, price: 95_000, timestamp: 65_000)]
+                )
+                : .init(entry: .init(100_000), quantity: "2", pnl: "-10,000", rate: "-5%"))
+            // 동일한 봉의 매수와 매도, 아직 열리지 않은 봉의 체결을 함께 전달한다.
+            let fills = [fill(83, buy: true), fill(83, buy: false), fill(94, buy: false), fill(100, buy: true)]
+            // 체결과 포지션의 생명주기가 다른 두 상품에 같은 차트 화면을 사용한다.
+            let view = TradeChartView.instanceFromNib(
+                symbol: "BTC/KRW",
+                exchange: .upbit,
+                portfolio: .init(executions: futures ? nil : .just(fills), position: position)
+            ) { _, before, _ in
+                if before != nil { return [] }
+                return (0..<100).map { index in
+                    // 화면에서 진입가와 청산가가 모두 보이는 범위로 고정한다.
+                    let price = 102_000 + sin(Double(index) / 3 + 3) * 8_000
+                    return TradeChartCandle(
+                        timestamp: start + Int64(index) * 3_600_000,
+                        open: price, high: price + 2_500, low: price - 2_500,
+                        close: index == 99 ? 95_000 : price + cos(Double(index) / 3 + 3) * 2_000,
+                        volume: Double(index % 17 + 1)
+                    )
+                }
+            }
+            view.frame = CGRect(x: 0, y: 0, width: 375, height: 540)
+            window.rootViewController?.view.addSubview(view)
+            view.screenActive = true
+            defer {
+                view.screenActive = false
+                view.removeFromSuperview()
+            }
+            try await waitForChart(in: view, expression: """
+                typeof widget !== 'undefined' && widget?.chart.bars.length === 100 &&
+                portfolio.position?.entry.value === 100000 && document.querySelector('#trade-bar').offsetHeight > 0
+            """)
+            try await waitForChart(in: view, expression: "document.querySelector('#trade-metrics').childElementCount === 0")
+            if futures {
+                try await waitForChart(in: view, expression: """
+                    portfolio.position.liquidation.value === 110000 && portfolio.position.direction === 'short' &&
+                    document.querySelector('#trade-bar').style.getPropertyValue('--entry') === settings.fall
+                """)
+            } else {
+                try await waitForChart(in: view, expression: """
+                    executionMarkers(widget.chart.bars, '60', {buy:true,sell:true}).length === 3 &&
+                    executionMarkers(widget.chart.bars, '60', {buy:false,sell:true}).length === 2
+                """)
+                _ = try await view.webView.evaluateJavaScript("document.querySelector('#trade-summary .buy').click()")
+                try await waitForChart(in: view, expression: "document.querySelector('#trade-options').innerText.includes('100,000 KRW')")
+                _ = try await view.webView.evaluateJavaScript("document.querySelector('#trade-dialog').close()")
+            }
+            _ = try await view.webView.evaluateJavaScript("""
+                document.querySelector('#trade-bar > button').click();
+                for (const key of ['pnl', 'rate', 'quantity']) document.querySelector('input[name=' + key + ']').click();
+                true
+            """)
+            try await waitForChart(in: view, expression: """
+                document.querySelector('#trade-metrics').childElementCount === 3 &&
+                document.querySelector('#trade-metrics .rate').textContent.includes(settings.futures ? '50%' : '-5%')
+            """)
+            try await attachPortfolio(view, name: futures ? "FuturesOptions" : "SpotOptions")
+            _ = try await view.webView.evaluateJavaScript("""
+                document.querySelectorAll('#trade-options input').forEach(toggle => toggle.click());
+                true
+            """)
+            try await waitForChart(in: view, expression: """
+                !document.querySelector('#trade-metrics').childElementCount &&
+                !document.querySelector('#trade-summary').childElementCount && portfolio.position !== null
+            """)
+            _ = try await view.webView.evaluateJavaScript("""
+                document.querySelectorAll('#trade-options input').forEach(toggle => toggle.click());
+                true
+            """)
+            _ = try await view.webView.evaluateJavaScript("document.querySelector('#trade-dialog').close()")
+            try await attachPortfolio(view, name: futures ? "FuturesChart" : "SpotChart")
+            // 표시는 상품별로 저장하되 기존 지표와 작도에는 원장 내용을 넣지 않는다.
+            let key = futures ? "funnest.visibility.futures.v1" : "funnest.visibility.spot.v1"
+            XCTAssertEqual(UserDefaults.standard.dictionary(forKey: key)?["quantity"] as? Bool, true)
+            view.webView.reload()
+            try await waitForChart(in: view, expression: """
+                typeof widget !== 'undefined' && widget?.chart.bars.length === 100 &&
+                settings.visibility.quantity === true && document.querySelector('#trade-metrics').childElementCount === 3
+            """)
+            try await chooseChart(.klineChart, in: view)
+            try await waitForChart(in: view, expression: """
+                typeof chartEngine === 'function' && !!updateBar && chartEngine().getDataList().length === 100 &&
+                portfolio.position?.entry.value === 100000 && !document.querySelector('#trade-metrics').childElementCount &&
+                (settings.futures ? document.querySelector('.trade-level.liquidation strong')?.textContent.includes('110,000')
+                : document.querySelector('.trade-level.average') && !!document.querySelector('.trade-pin'))
+            """)
+            try await chooseChart(.funnest, in: view)
+            try await waitForChart(in: view, expression: """
+                typeof widget !== 'undefined' && widget?.chart.bars.length === 100 &&
+                document.querySelector('#trade-metrics').childElementCount === 3
+            """)
+            position.onNext(nil)
+            try await waitForChart(in: view, expression: """
+                portfolio.position === null && document.querySelector('#trade-metrics').childElementCount === 0 &&
+                portfolio.trades.length === (settings.futures ? 0 : 4)
+            """)
+            view.isHidden = true
+            try await waitForChart(in: view, expression: "!settings.active && portfolio.trades.length === 0")
+            XCTAssertFalse(position.hasObservers)
+        }
+    }
 
-        // 작은 휴대폰부터 넓은 화면까지 같은 콘텐츠 배치를 유지한다.
-        for screenWidth: CGFloat in [320, 393, 768] {
-            chartView.frame = CGRect(x: 0, y: 0, width: screenWidth, height: 600)
-            chartView.setNeedsLayout()
-            chartView.layoutIfNeeded()
+    @MainActor
+    private func attachPortfolio(_ chart: TradeChartView, name: String) async throws {
+        // 시트 표시와 차트 높이 변경이 합성된 프레임을 기다린다.
+        _ = try await chart.webView.callAsyncJavaScript(
+            "await new Promise(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))); return true;",
+            arguments: [:],
+            in: nil,
+            contentWorld: .page
+        )
+        // WKWebView의 별도 렌더링 프로세스에서 실제 캔버스와 가격선까지 캡처한다.
+        let image = try await chart.webView.takeSnapshot(configuration: nil)
+        // 축과 라벨의 겹침을 빌드 결과에서 확인한다.
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
 
-            XCTAssertFalse(intervalLabel.hasAmbiguousLayout)
-            XCTAssertFalse(intervalControl.hasAmbiguousLayout)
-            XCTAssertEqual(intervalLabel.frame.width, intervalLabel.intrinsicContentSize.width, accuracy: 1)
-            XCTAssertLessThanOrEqual(intervalLabel.frame.maxX, intervalControl.frame.minX)
-            XCTAssertLessThanOrEqual(intervalControl.frame.maxX, intervalRow.bounds.maxX + 1)
-            XCTAssertGreaterThan(intervalLabel.bounds.height, 0)
-            XCTAssertGreaterThan(intervalControl.bounds.height, 0)
+    @MainActor
+    func testFunnestSharesIndicatorsAndKeepsMarketDrawings() async throws {
+        // 기존 종목별 저장값과 새 공통 지표를 테스트 후 복원한다.
+        let keys = [
+            UserDataManager.Keys.tradingViewChartSettings, "funnest.indicators.v1", "funnest.preferences.v1",
+            "funnest.layout.v1.upbit.BTC/KRW", "funnest.layout.v1.upbit.ETH/BTC", "funnest.layout.v1.bithumb.BTC/KRW"
+        ]
+        // 테스트 전 설정이 없던 키도 그대로 되돌린다.
+        let defaults = UserDefaults.standard
+        // nil을 포함한 저장값을 키 순서대로 보관한다.
+        let original = keys.map { defaults.object(forKey: $0) }
+        for key in keys { defaults.removeObject(forKey: key) }
+        defer {
+            for (key, value) in zip(keys, original) { defaults.set(value, forKey: key) }
+        }
+        UserDataManager.tradingViewChartSettings = .default
+        UserDataManager.tradingViewChartSettings.chartProvider = .funnest
+        // 서로 다른 지표와 수평선을 가진 이전 버전의 저장값을 재현한다.
+        func legacyLayout(period: Int, price: Int) -> String {
+            """
+            {"version":1,"symbol":"BTC/KRW","chartType":"hollow","settings":{"volume":false,"gridHorizontal":false},
+            "view":{"barSpacing":37,"rightOffset":88},"paneWeights":{"volume":7},"indicators":[
+              {"id":"ema1","type":"ema","params":{"lines":[{"period":\(period),"source":"close"}]}}
+            ],"drawings":{"BTC/KRW":[{"id":"level","type":"horizontal","points":[{"time":1760000000000,"price":\(price)}]}]}}
+            """
+        }
+        defaults.set(legacyLayout(period: 42, price: 101), forKey: "funnest.layout.v1.upbit.BTC/KRW")
+        defaults.set(legacyLayout(period: 12, price: 102), forKey: "funnest.layout.v1.bithumb.BTC/KRW")
+        // 실제 웹뷰를 서로 다른 거래 상세 화면처럼 전환한다.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        // 숨겨 둔 차트의 복귀까지 확인할 테스트 창이다.
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func open(_ exchange: Exchange, _ symbol: String) -> TradeChartView {
+            // 두 거래소 모두 고정된 캔들로 실제 Funnest 엔진을 실행한다.
+            let view = TradeChartView.instanceFromNib(symbol: symbol, exchange: exchange) { _, before, _ in
+                guard before == nil else { return [] }
+                return [TradeChartCandle(timestamp: 1_760_000_000_000, open: 100, high: 103, low: 99, close: 101, volume: 1)]
+            }
+            view.frame = CGRect(x: 0, y: 0, width: 375, height: 500)
+            window.rootViewController?.view.addSubview(view)
+            view.screenActive = true
+            return view
+        }
+        // 먼저 연 종목의 기존 EMA가 다른 종목에서도 복원된다.
+        let bitcoin = open(.upbit, "BTC/KRW")
+        try await waitForChart(
+            in: bitcoin,
+            expression: """
+                widget?.chart.currentResolution && widget.chart.getIndicators()[0]?.params.lines[0].period === 42 &&
+                widget.save().view.barSpacing !== 37 && widget.save().view.rightOffset !== 88 &&
+                widget.save().paneWeights.volume !== 7 && widget.save().chartType === "hollow" &&
+                widget.chart.getDrawings()[0]?.points[0].price === 101
+            """
+        )
+        bitcoin.screenActive = false
+        // 새 종목에는 공통 지표만 표시되고 기존 종목의 선은 보이지 않는다.
+        let ether = open(.upbit, "ETH/BTC")
+        try await waitForChart(
+            in: ether,
+            expression: """
+                widget?.chart.currentResolution && widget.chart.getIndicators()[0]?.params.lines[0].period === 42 &&
+                widget.save().chartType === "hollow" && !widget.chart.settings.volume && !widget.chart.settings.gridHorizontal &&
+                widget.chart.getDrawings().length === 0
+            """
+        )
+        _ = try await ether.webView.evaluateJavaScript(
+            """
+            widget.chart.updateIndicator("ema1", {params:{lines:[{period:55,source:"close"}]}});
+            widget.chart.setChartType("line");
+            widget.chart.setSettings({volume:true, gridHorizontal:true, invertScale:true});
+            true
+            """
+        )
+        ether.screenActive = false
+        bitcoin.screenActive = true
+        try await waitForChart(
+            in: bitcoin,
+            expression: """
+                widget.chart.getIndicators()[0]?.params.lines[0].period === 55 &&
+                widget.save().chartType === "line" && widget.chart.settings.volume && widget.chart.settings.invertScale &&
+                widget.chart.getDrawings()[0]?.points[0].price === 101
+            """
+        )
+        _ = try await bitcoin.webView.evaluateJavaScript("widget.chart.setIndicators([]); true")
+        bitcoin.screenActive = false
+        // 전체 삭제 후 다른 거래소의 이전 지표가 되살아나지 않고 그 거래소의 선만 남는다.
+        let bithumb = open(.bithumb, "BTC/KRW")
+        try await waitForChart(
+            in: bithumb,
+            expression: """
+                widget?.chart.currentResolution && widget.chart.getIndicators().length === 0 &&
+                widget.save().chartType === "line" && widget.chart.settings.gridHorizontal &&
+                widget.chart.getDrawings()[0]?.points[0].price === 102
+            """
+        )
+        _ = try await bithumb.webView.evaluateJavaScript("widget.chart.addIndicator('ema'); true")
+        bithumb.screenActive = false
+        bitcoin.screenActive = true
+        try await waitForChart(
+            in: bitcoin,
+            expression: """
+                widget.chart.getIndicators()[0]?.type === 'ema' && widget.chart.getDrawings()[0]?.points[0].price === 101
+            """
+        )
+        bitcoin.screenActive = false
+        // 화면 조작값과 공통 설정은 종목별 작도에 중복 저장하지 않는다.
+        let stored = try XCTUnwrap(defaults.string(forKey: "funnest.layout.v1.upbit.BTC/KRW"))
+        // 기존 좌표와 저장 형식 버전만 남았는지 검증한다.
+        let layout = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(stored.utf8)) as? [String: Any])
+        XCTAssertEqual(Set(layout.keys), ["version", "drawings"])
+    }
+
+    @MainActor
+    func testKLineChartSharesPreferencesAndKeepsMarketDrawings() async throws {
+        // 두 거래소와 다른 차트의 설정이 섞이지 않게 검사한다.
+        let keys = [
+            UserDataManager.Keys.tradingViewChartSettings, "klineChart.preferences.v1", "klineChart.indicators.v1",
+            "klineChart.drawings.v2.upbit.BTC/KRW", "klineChart.drawings.v2.bithumb.ETH/BTC", "funnest.preferences.v1"
+        ]
+        // 테스트 중에는 이전 버전의 작도 마이그레이션도 막는다.
+        let defaults = UserDefaults.standard
+        // 기기에 남아 있던 사용자의 설정을 복원한다.
+        let original = keys.map { defaults.object(forKey: $0) }
+        defer {
+            for (key, value) in zip(keys, original) { defaults.set(value, forKey: key) }
+        }
+        for key in keys { defaults.removeObject(forKey: key) }
+        for key in keys where key.hasPrefix("klineChart.drawings") { defaults.set([String: String](), forKey: key) }
+        UserDataManager.tradingViewChartSettings = .default
+        UserDataManager.tradingViewChartSettings.chartProvider = .klineChart
+        // 실제 설정 메뉴가 표시되는 웹뷰를 사용한다.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        // 테마 변경과 이전 화면 복귀를 한 창에서 재현한다.
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.overrideUserInterfaceStyle = .light
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func open(_ exchange: Exchange, _ symbol: String) async throws -> TradeChartView {
+            // 거래소 응답에 의존하지 않고 설정과 작도를 비교한다.
+            let view = TradeChartView.instanceFromNib(symbol: symbol, exchange: exchange) { _, before, _ in
+                guard before == nil else { return [] }
+                return [TradeChartCandle(timestamp: 1_760_000_000_000, open: 100, high: 103, low: 99, close: 101, volume: 1)]
+            }
+            view.frame = CGRect(x: 0, y: 0, width: 375, height: 550)
+            window.rootViewController?.view.addSubview(view)
+            view.screenActive = true
+            try await waitForChart(in: view, expression: "!!updateBar")
+            return view
+        }
+        // 설정 창에서 빈 봉을 고르고 격자를 끈 뒤 작도와 지표를 추가한다.
+        let bitcoin = try await open(.upbit, "BTC/KRW")
+        // 기본값 복원 뒤에도 같은 설정 창을 다시 사용한다.
+        let editStyles = """
+            document.querySelector('.klinecharts-pro-period-bar > .tools:nth-last-child(3)').click();
+            for (let i = 0; i < 2; i++) document.querySelectorAll('.klinecharts-pro-setting-modal-content .klinecharts-pro-select')[i].querySelectorAll('li')[1].click();
+            for (let i = 0; i < 6; i++) document.querySelectorAll('.klinecharts-pro-setting-modal-content .klinecharts-pro-switch')[i].click();
+            true
+            """
+        _ = try await bitcoin.webView.evaluateJavaScript(editStyles)
+        _ = try await bitcoin.webView.evaluateJavaScript(
+            """
+            chartEngine().createIndicator({name:'EMA',calcParams:[42]}, true, {id:'candle_pane'});
+            chartEngine().createOverlay({name:'horizontalStraightLine',id:'btc-only',points:[{timestamp:1760000000000,value:101}]});
+            true
+            """
+        )
+        // 사용자 설정은 테마 변경이나 봉 간격 전환에도 유지된다.
+        let customized = """
+            chart.getStyles().candle.type === 'candle_stroke' && !chart.getStyles().grid.show &&
+            chart.getStyles().yAxis.type === 'percentage' && chart.getStyles().yAxis.reverse &&
+            !chart.getStyles().candle.priceMark.last.show && !chart.getStyles().candle.priceMark.high.show &&
+            !chart.getStyles().candle.priceMark.low.show && chart.getStyles().indicator.lastValueMark.show
+            """
+        // 설정 창에서 변경되지 않은 항목을 실패 메시지에 표시한다.
+        let styles = try await bitcoin.webView.evaluateJavaScript("JSON.stringify(chartPreferences(chart.getStyles()))")
+        // 각 설정은 메뉴를 누르는 즉시 엔진에 반영된다.
+        let applied = try await bitcoin.webView.evaluateJavaScript(customized) as? Bool
+        XCTAssertEqual(applied, true, String(describing: styles))
+        window.overrideUserInterfaceStyle = .dark
+        try await waitForChart(in: bitcoin, expression: "chart.getTheme() === 'dark' && " + customized)
+        // 테마 전환 시 Pro가 사용자가 바꾼 값을 기본값으로 덮어쓰면 안 된다.
+        let resetStyles = "document.querySelector('.klinecharts-pro-modal .klinecharts-pro-button').click(); true"
+        _ = try await bitcoin.webView.evaluateJavaScript(resetStyles)
+        try await waitForChart(in: bitcoin, expression: "chart.getStyles().candle.type === 'candle_solid' && chart.getStyles().grid.show")
+        _ = try await bitcoin.webView.evaluateJavaScript(editStyles)
+        bitcoin.intervalButtons[2].sendActions(for: .touchUpInside)
+        try await waitForChart(in: bitcoin, expression: "!!updateBar && settings.interval === '240' && " + customized)
+        bitcoin.screenActive = false
+        // 다른 종목에서도 같은 지표와 스타일을 보지만 원래 종목의 선은 보이지 않는다.
+        let ether = try await open(.bithumb, "ETH/BTC")
+        try await waitForChart(
+            in: ether,
+            expression: customized + " && !chartEngine().getOverlayById('btc-only') && chartEngine().getIndicatorByPaneId('candle_pane','EMA')?.calcParams[0] === 42"
+        )
+        _ = try await ether.webView.evaluateJavaScript(
+            """
+            document.querySelector('.klinecharts-pro-period-bar > .tools:nth-last-child(3)').click();
+            document.querySelector('.klinecharts-pro-modal .klinecharts-pro-button').click();
+            chartEngine().removeIndicator('candle_pane','EMA');
+            true
+            """
+        )
+        ether.screenActive = false
+        bitcoin.screenActive = true
+        try await waitForChart(
+            in: bitcoin,
+            expression: """
+                !!updateBar && chart.getStyles().candle.type === 'candle_solid' && chart.getStyles().grid.show &&
+                !chartEngine().getIndicatorByPaneId('candle_pane','EMA') && !!chartEngine().getOverlayById('btc-only')
+            """
+        )
+        XCTAssertNil(defaults.string(forKey: "funnest.preferences.v1"))
+        bitcoin.screenActive = false
+    }
+
+    @MainActor
+    func testChartProvidersSwitchAndRestoreInWebKit() async throws {
+        // 다른 테스트와 시뮬레이터 사용자의 설정을 보존한다.
+        let keys = [
+            UserDataManager.Keys.tradingViewChartSettings, UserDataManager.Keys.hasSeenFunnestChartTip,
+            "funnest.preferences.v1", "klineChart.preferences.v1",
+            "funnest.layout.v1.bithumb.BTC/KRW", "funnest.indicators.v1",
+            "klineChart.indicators.v1", "klineChart.drawings.v2.bithumb.BTC/KRW"
+        ]
+        // 원래 값이 없던 키도 테스트 후에 제거한다.
+        let original = keys.map { UserDefaults.standard.object(forKey: $0) }
+        for key in keys { UserDefaults.standard.removeObject(forKey: key) }
+        defer {
+            for (key, value) in zip(keys, original) { UserDefaults.standard.set(value, forKey: key) }
+        }
+
+        UserDefaults.standard.set([String: String](), forKey: "klineChart.drawings.v2.bithumb.BTC/KRW")
+        #if DEBUG
+        // 테스트에서는 Firebase 전송을 차단하고 차트가 바뀔 때만 기록되는지 확인한다.
+        let previous = MobitAnalyticsUtil.eventCallBack
+        // 화면을 다시 그려도 선택 이벤트가 중복되지 않아야 한다.
+        var selections: [String] = []
+        MobitAnalyticsUtil.eventCallBack = { name, values in
+            if name == "mobit_click_event", let provider = values["chart_provider"] as? String { selections.append(provider) }
+        }
+        defer { MobitAnalyticsUtil.eventCallBack = previous }
+        #endif
+
+        // 거래소 응답만 고정하고 실제 Funnest 번들과 브리지를 실행한다.
+        let view = TradeChartView.instanceFromNib(symbol: "BTC/KRW", exchange: .bithumb) { interval, before, count in
+            if let before, before.timeIntervalSince1970 < 1_760_400_000 { return [] }
+            // 봉 변경과 2초 갱신을 구분하는 종가다.
+            let price = interval == .hour1 ? 1200.0 : 2400.0
+            return (max(0, 100 - count)..<100).map { index in
+                TradeChartCandle(
+                    timestamp: 1_760_000_000_000 + Int64(index) * 3_600_000,
+                    open: price, high: price + 20, low: price - 10,
+                    close: price + (count == 2 ? 12 : 10), volume: 0.45
+                )
+            }
+        }
+        // 봉 간격이 iOS 캘린더 이벤트 링크로 바뀌면 안 된다.
+        XCTAssertFalse(view.webView.configuration.dataDetectorTypes.contains(.calendarEvent))
+        // 실제 화면과 동일하게 WKWebView를 창에 부착한다.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        // 전체화면 전환과 다크 모드 변경도 같은 창에서 확인한다.
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.overrideUserInterfaceStyle = .light
+        window.isHidden = false
+        defer {
+            view.screenActive = false
+            window.isHidden = true
+        }
+        view.frame = CGRect(x: 0, y: 0, width: 375, height: 500)
+        // 원격 CDN 없이 TradingView에 넘기는 거래소와 간격을 확인한다.
+        view.webView.configuration.userContentController.addUserScript(WKUserScript(
+            source: "window.TradingView = { widget: function(options) { window.testWidget = options; } };",
+            injectionTime: .atDocumentStart,
+            forMainFrameOnly: true
+        ))
+        window.rootViewController?.view.addSubview(view)
+        view.screenActive = true
+        try await waitForChart(in: view, expression: "window.testWidget?.symbol === 'BITHUMB:BTCKRW' && testWidget.interval === '60'")
+        try await chooseChart(.funnest, in: view)
+        XCTAssertEqual(UserDataManager.tradingViewChartSettings.chartProvider, .funnest)
+        try await waitForChart(in: view, expression: """
+            typeof Funnest !== 'undefined' && widget?.chart.bars.length === 100 && widget.save().symbol === 'BTC/KRW' &&
+            settings.exchange === 'BITHUMB' && widget.chart.currentResolution === '60' &&
+            document.querySelector('.fnc-attribution')?.offsetWidth > 0 && document.querySelector('canvas')?.width > 0
+        """)
+        try await waitForChart(in: view, expression: "widget.chart.bars.at(-1).close === 1212")
+        _ = try await view.webView.evaluateJavaScript("""
+            window.initialChart = widget.chart;
+            widget.chart.addIndicator('ema');
+            widget.chart.addDrawing({type:'horizontal', points:[{time:widget.chart.bars[50].time, price:1205}]});
+            true
+        """)
+        view.intervalButtons[2].sendActions(for: .touchUpInside)
+        try await waitForChart(in: view, expression: """
+            widget.chart === initialChart && widget.chart.currentResolution === '240' &&
+            widget.chart.bars.at(-1).open === 2400 && widget.chart.getDrawings().length === 1
+        """)
+        window.overrideUserInterfaceStyle = .dark
+        try await waitForChart(in: view, expression: "document.querySelector('.fnc-root')?.dataset.colorScheme === 'dark'")
+        _ = try await view.webView.evaluateJavaScript("document.querySelector('.fnc-btn-fullscreen').click()")
+        try await waitForChart(in: view, expression: "settings.fullScreen && widget.chart === initialChart")
+        window.rootViewController?.presentedViewController?.dismiss(animated: false)
+        try await waitForChart(in: view, expression: "!settings.fullScreen && widget.chart === initialChart")
+        view.isHidden = true
+        try await waitForChart(in: view, expression: "!settings.active")
+        view.isHidden = false
+        try await chooseChart(.klineChart, in: view)
+        try await waitForChart(in: view, expression: """
+            typeof chartEngine === 'function' && !!updateBar && settings.interval === '240' &&
+            chartEngine().getDataList().length === 100 && !chartEngine().getIndicatorByPaneId('candle_pane','EMA') &&
+            typeof Funnest === 'undefined' && settings.theme === 'dark'
+        """)
+        _ = try await view.webView.evaluateJavaScript("""
+            chartEngine().createIndicator({name:'EMA',calcParams:[42]}, true, {id:'candle_pane'});
+            chartEngine().createOverlay({name:'horizontalStraightLine',id:'k-test',points:[{timestamp:1760180000000,value:2410}]});
+            true
+        """)
+        try await waitForChart(in: view, expression: "!!chartEngine().getOverlayById('k-test')")
+        view.intervalButtons[1].sendActions(for: .touchUpInside)
+        try await waitForChart(in: view, expression: """
+            settings.interval === '60' && !!updateBar && chartEngine().getDataList().at(-1).open === 1200 &&
+            chartEngine().getIndicatorByPaneId('candle_pane','EMA')?.calcParams[0] === 42 &&
+            !!chartEngine().getOverlayById('k-test')
+        """)
+        try await chooseChart(.klineChart, in: view)
+        XCTAssertEqual(UserDataManager.tradingViewChartSettings.chartProvider, .klineChart)
+        // 주기를 바꾼 후에도 저장한 작도를 전체화면에서 유지한다.
+        view.intervalButtons[2].sendActions(for: .touchUpInside)
+        try await waitForChart(in: view, expression: "!!updateBar && settings.interval === '240'")
+        _ = try await view.webView.evaluateJavaScript("document.querySelector('#chart-fullscreen').click()")
+        try await waitForChart(in: view, expression: "settings.fullScreen && !!chartEngine().getOverlayById('k-test')")
+        window.rootViewController?.presentedViewController?.dismiss(animated: false)
+        try await waitForChart(in: view, expression: "!settings.fullScreen && !!chartEngine().getOverlayById('k-test')")
+        try await chooseChart(.tradingView, in: view)
+        try await waitForChart(in: view, expression: "window.testWidget?.interval === '240' && typeof Funnest === 'undefined'")
+        try await chooseChart(.funnest, in: view)
+        try await waitForChart(in: view, expression: """
+            typeof Funnest !== 'undefined' && widget?.chart.currentResolution === '240' &&
+            widget.chart.getDrawings()[0]?.points[0].price === 1205 &&
+            widget.chart.getIndicators().some(item => item.type === 'ema')
+        """)
+        #if DEBUG
+        XCTAssertEqual(selections, ["funnest", "klineChart", "tradingView", "funnest"])
+        #endif
+    }
+
+    @MainActor
+    private func chooseChart(_ provider: UserDataManager.TradingViewChartSettings.Provider, in view: TradeChartView) async throws {
+        // 실제 선택 시트를 통해 웹뷰와 설정을 함께 바꾼다.
+        let owner = try XCTUnwrap(view.window?.rootViewController)
+        view.providerButton.sendActions(for: .touchUpInside)
+        // 화면 전환 중에 다른 모달이 입력을 가로채지 않도록 한다.
+        let sheet = try XCTUnwrap(owner.presentedViewController as? TradeChartProviderViewController)
+        for _ in 0..<60 where sheet.isBeingPresented {
+            try await Task.sleep(nanoseconds: 30_000_000)
+        }
+        // 표시에 쓰는 언어와 무관하게 각 차트의 버튼을 찾는다.
+        func buttons(in node: UIView) -> [UIButton] {
+            if let button = node as? UIButton, button.accessibilityIdentifier?.hasPrefix("chart.provider.") == true {
+                return [button]
+            }
+            return node.subviews.flatMap { buttons(in: $0) }
+        }
+        // 선택한 차트만 체크되고 모든 항목이 한 번씩 노출된다.
+        let options = buttons(in: sheet.view)
+        XCTAssertEqual(options.count, 3)
+        XCTAssertEqual(options.filter { $0.accessibilityTraits.contains(.selected) }.count, 1)
+        if view.selectedProvider == .tradingView && provider == .funnest {
+            // 라이트 및 다크 모드에서 설명과 선택 표시가 잘리지 않는지 확인한다.
+            let image = UIGraphicsImageRenderer(bounds: sheet.view.bounds).image { _ in
+                sheet.view.drawHierarchy(in: sheet.view.bounds, afterScreenUpdates: true)
+            }
+            // 시트만 캡처해서 다른 창의 정보를 제외한다.
+            let attachment = XCTAttachment(image: image)
+            attachment.name = sheet.traitCollection.userInterfaceStyle == .dark ? "chart-provider-dark" : "chart-provider-light"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        // 선택 이벤트가 시트를 닫은 뒤에만 다음 동작을 실행한다.
+        let button = try XCTUnwrap(options.first { $0.accessibilityIdentifier == "chart.provider." + provider.rawValue })
+        button.sendActions(for: .touchUpInside)
+        for _ in 0..<60 where owner.presentedViewController != nil {
+            try await Task.sleep(nanoseconds: 30_000_000)
+        }
+        XCTAssertNil(owner.presentedViewController)
+        XCTAssertEqual(view.providerButton.currentTitle, provider.title)
+        XCTAssertEqual(view.selectedProvider, provider)
+    }
+
+    @MainActor
+    private func waitForChart(in view: TradeChartView, expression: String) async throws {
+        // 비동기 웹 콘텐츠 프로세스와 DOM 초기화가 끝날 때까지 상태를 확인한다.
+        let deadline = Date().addingTimeInterval(12)
+        repeat {
+            if let ready = try? await view.webView.evaluateJavaScript(expression) as? Bool, ready { return }
+            try await Task.sleep(nanoseconds: 100_000_000)
+        } while Date() < deadline
+        // 실패 시 화면에 표시된 오류 문구와 스크립트 로딩 상태를 남긴다.
+        let info = try? await view.webView.evaluateJavaScript(
+            "[settings?.active, settings?.theme, settings?.fullScreen, typeof Funnest, document.body.innerText.slice(0, 160), typeof window.updateChart].join(' / ')"
+        )
+        XCTFail("Chart did not become ready: \(expression), \(String(describing: info))")
+        throw URLError(.timedOut)
+    }
+
+    func testChartProviderRestoresPreviousKeys() {
+        // 원본 데이터를 그대로 복구해 선택 및 간격 테스트가 다른 검사에 영향을 주지 않는다.
+        let key = UserDataManager.Keys.tradingViewChartSettings
+        // 키가 없던 경우에도 초기 상태를 유지한다.
+        let saved = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(saved, forKey: key) }
+        // KLineChart 브랜치에서 사용하던 선택과 바로가기 순서를 복원한다.
+        let legacy = #"{"provider":"klineChart","interval":"240","theme":"dark","showsToolbar":true,"preferredIntervals":["1","5","60","240"]}"#
+        UserDefaults.standard.set(Data(legacy.utf8), forKey: key)
+        XCTAssertEqual(UserDataManager.tradingViewChartSettings.chartProvider, .klineChart)
+        UserDataManager.tradingViewChartSettings.chartProvider = .funnest
+        XCTAssertEqual(UserDataManager.tradingViewChartSettings.chartProvider, .funnest)
+        XCTAssertEqual(UserDataManager.tradingViewChartSettings.interval, .hour4)
+        XCTAssertEqual(UserDataManager.tradingViewChartSettings.quickIntervals, [.minute1, .minute5, .hour1, .hour4])
+    }
+
+    func testChartIntervalShortcutsKeepPreviousSettings() throws {
+        // 바로가기 설정이 없던 앱의 월봉 선택을 보존한다.
+        let legacy = #"{"interval":"1M","theme":"dark","showsToolbar":true}"#
+        // 이전 버전의 설정은 기본 바로가기와 함께 복구한다.
+        var settings = try JSONDecoder().decode(UserDataManager.TradingViewChartSettings.self, from: Data(legacy.utf8))
+        XCTAssertEqual(settings.interval, .month1)
+        XCTAssertNil(settings.chartProvider)
+        XCTAssertEqual(settings.quickIntervals, [.minute15, .hour1, .hour4, .day1])
+        settings.preferredIntervals = [.minute1, .minute1, .minute10, .hour1]
+        XCTAssertEqual(settings.quickIntervals, [.minute15, .hour1, .hour4, .day1])
+        settings.preferredIntervals = [.minute1, .minute3, .minute10, .minute30]
+        XCTAssertEqual(settings.quickIntervals, [.minute1, .minute3, .minute10, .minute30])
+    }
+
+    @MainActor
+    func testTradeChartToolbarKeepsModesAndIntervalsOnOneRow() throws {
+        // 화면 폭에 따른 기본 바로가기 배치를 저장된 사용자 설정과 분리한다.
+        let previous = UserDataManager.tradingViewChartSettings
+        defer { UserDataManager.tradingViewChartSettings = previous }
+        UserDataManager.tradingViewChartSettings = .default
+        // 창에 연결하지 않아 시세 요청 없이 실제 차트 설정을 표시한다.
+        let chart = TradeChartView.instanceFromNib(symbol: "BTC/KRW", exchange: .upbit) { _, _, _ in [] }
+        // 좁은 폭에서도 전체 이름과 더보기 버튼을 고정한다.
+        let provider = try XCTUnwrap(chart.providerButton)
+        // 시트에서 바로가기를 바꿔도 전체 목록은 항상 열 수 있어야 한다.
+        let more = try XCTUnwrap(chart.intervalMoreButton)
+        XCTAssertEqual(provider.currentTitle, "TradingView")
+        XCTAssertEqual(provider.accessibilityValue, provider.currentTitle)
+        XCTAssertNotNil(provider.currentImage)
+        XCTAssertEqual(chart.intervalButtons.count, 4)
+        XCTAssertEqual((chart.intervalButtons + [more]).filter(\.isSelected).count, 1)
+
+        for width: CGFloat in [320, 375, 393, 768] {
+            chart.frame = CGRect(x: 0, y: 0, width: width, height: 600)
+            chart.layoutIfNeeded()
+            XCTAssertLessThanOrEqual(more.frame.maxX, width)
+            for button in [provider, more] + chart.intervalButtons {
+                XCTAssertFalse(button.hasAmbiguousLayout)
+                XCTAssertEqual(button.convert(button.bounds, to: chart).midY, provider.frame.midY, accuracy: 1)
+                XCTAssertGreaterThanOrEqual(button.bounds.width + 1, button.intrinsicContentSize.width)
+            }
+            // 작은 화면에서도 기본 네 간격이 스크롤 없이 모두 보여야 한다.
+            let scroll = try XCTUnwrap(chart.intervalButtons.first?.superview?.superview as? UIScrollView)
+            XCTAssertGreaterThanOrEqual(scroll.frame.minX, provider.frame.maxX)
+            XCTAssertLessThanOrEqual(scroll.frame.maxX, more.frame.minX)
+            XCTAssertGreaterThan(scroll.bounds.width, 0)
+            XCTAssertLessThanOrEqual(scroll.contentSize.width, scroll.bounds.width + 1)
+            XCTAssertGreaterThanOrEqual(scroll.contentSize.width + 1, chart.intervalButtons.last?.frame.maxX ?? 0)
         }
     }
 

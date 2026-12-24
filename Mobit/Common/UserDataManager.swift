@@ -11,15 +11,33 @@ import UIKit
 
 class UserDataManager: NSObject {
   struct TradingViewChartSettings: Codable, Equatable {
-	enum Interval: String, Codable {
-	  case minute15 = "15"
-	  case hour1 = "60"
-	  case hour4 = "240"
-	  case day1 = "1D"
-	  case week1 = "1W"
-	  case month1 = "1M"
-	}
-	
+    typealias Interval = TradeChartInterval
+
+    enum Provider: String, Codable, CaseIterable {
+      case tradingView
+      case funnest
+      case klineChart
+
+      // 번들에서 선택한 차트의 시작 문서를 찾는다.
+      var documentName: String {
+        rawValue.lowercased()
+      }
+    }
+
+    // 선택 항목이 없던 버전의 봉 주기와 테마도 그대로 복원한다.
+    var chartProvider: Provider?
+
+    // 기존 차트 설정에는 바로가기 목록이 없어도 마지막 봉 간격은 유지한다.
+    var preferredIntervals: [Interval]?
+
+    // 네 자리에 중복 없이 표시할 수 있는 설정만 사용한다.
+    var quickIntervals: [Interval] {
+      guard let preferredIntervals, preferredIntervals.count == 4, Set(preferredIntervals).count == 4 else {
+        return [.minute15, .hour1, .hour4, .day1]
+      }
+      return preferredIntervals
+    }
+
 	enum Theme: String, Codable {
 	  case light
 	  case dark
@@ -68,6 +86,8 @@ class UserDataManager: NSObject {
 	static let userInformation = "user-information"
 	static let userInformationByExchange = "user-information-by-exchange"
 	static let tradingViewChartSettings = "tradingview-chart-settings"
+    // 차트 탭을 처음 열 때만 Funnest의 지표 편집 방법을 안내한다.
+    static let hasSeenFunnestChartTip = "has-seen-funnest-chart-tip"
 	static let marketColorTheme = "market-color-theme"
 	static let marketCellTintEnabled = "market-cell-tint-enabled"
 	static let appTheme = "app-theme"
@@ -749,14 +769,23 @@ class UserDataManager: NSObject {
     }
   }
 
+  // 이전 KLineChart 버전에서 저장한 선택만 복원한다.
+  private struct LegacyChartSelection: Decodable {
+    // 이전 설정의 키는 provider였다.
+    let provider: TradingViewChartSettings.Provider?
+  }
+
   static var tradingViewChartSettings: TradingViewChartSettings {
 	get {
 	  let defaults = UserDefaults.standard
 	  guard let data = defaults.data(forKey: Keys.tradingViewChartSettings),
-			let decodedData = try? JSONDecoder().decode(TradingViewChartSettings.self, from: data)
+			var decodedData = try? JSONDecoder().decode(TradingViewChartSettings.self, from: data)
 	  else {
 		return .default
 	  }
+      if decodedData.chartProvider == nil {
+        decodedData.chartProvider = try? JSONDecoder().decode(LegacyChartSelection.self, from: data).provider
+      }
 	  return decodedData
 	}
 	set {

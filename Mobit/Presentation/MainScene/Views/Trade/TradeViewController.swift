@@ -81,6 +81,7 @@ class TradeViewController: MobitBaseViewController {
   
   override func viewWillAppear(_ animated: Bool) {
 	super.viewWillAppear(animated)
+    chartView?.screenActive = UIApplication.shared.applicationState == .active
 	self.setCrypto()
 	self.applyThemeColors()
 	self.orderView?.refreshMarketColors()
@@ -101,18 +102,19 @@ class TradeViewController: MobitBaseViewController {
   
   override func viewWillDisappear(_ animated: Bool) {
 	super.viewWillDisappear(animated)
+    chartView?.screenActive = false
 	tradeToast.dismiss()
 	self.delegate?.mainCoordinatorDidRequestShowTabBar()
   }
-  /// 앱 상태가 백그라운드에서 Active 상태로 전환 되면 택시 상태를 조회하여 복구
+  /// 거래 화면이 보일 때만 차트 갱신을 재개한다.
   @objc func viewDidBecomeActive() {
-	// print("Mobit Main - viewDidBecomeActive")
+	chartView?.screenActive = navigationController?.topViewController === self && viewIfLoaded?.window != nil
 	self.hideLoadingIndicator()
   }
   
   /// 앱이 In-Active 상태로 전환
   @objc func viewWillResignActive() {
-	// print("Mobit Main - viewWillResignActive")
+	chartView?.screenActive = false
   }
   
   // MARK: - UI Setting
@@ -155,8 +157,13 @@ class TradeViewController: MobitBaseViewController {
 	}
 	chartView = TradeChartView.instanceFromNib(
 	  symbol: self.reactor.selectCrypto.market,
-	  exchange: self.reactor.exchange
-	)
+      exchange: self.reactor.exchange,
+      portfolio: TradeChartPortfolio(reactor: reactor, futures: futuresReactor)
+    ) { [weak reactor] interval, before, count in
+      // 웹뷰에 남은 조회 요청이 거래 화면의 Reactor를 계속 보유하지 않도록 한다.
+      guard let reactor else { throw CancellationError() }
+      return try await reactor.fetchChartCandles(interval: interval, before: before, count: count)
+    }
 	informationView = TradeInformationView.instanceFromNib(
 	  reactor: self.reactor
 	)
@@ -200,7 +207,8 @@ class TradeViewController: MobitBaseViewController {
 		MobitAnalyticsUtil.sendScreenEvent(
           event: .trade_chart,
           account: self.futuresReactor?.account ?? .spot(for: self.reactor.exchange),
-          instrument: self.reactor.analyticsInstrument(for: self.futuresReactor == nil ? .spot : .perpetual)
+          instrument: self.reactor.analyticsInstrument(for: self.futuresReactor == nil ? .spot : .perpetual),
+          extraParameters: ["chart_provider": chartView.selectedProvider.rawValue]
         )
 		orderView.isHidden = true
 		chartView.isHidden = false

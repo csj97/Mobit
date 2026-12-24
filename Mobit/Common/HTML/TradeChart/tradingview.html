@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, user-scalable=no">
+  <title>TradingView</title>
+  <style>
+    :root { color-scheme: light dark; }
+    html, body, #widget { width: 100%; height: 100%; margin: 0; }
+    body { background: Canvas; color: CanvasText; font: -apple-system-body; }
+    #status { position: absolute; inset: 35% 8px auto; text-align: center; }
+    button { font: inherit; }
+  </style>
+</head>
+<body>
+  <div id="widget"></div>
+  <div id="status" hidden><p role="status"></p><button type="button"></button></div>
+  <script>
+    const statusBox = document.querySelector("#status");
+    let settings;
+    let library;
+    let renderedOptions;
+
+    function renderWidget() {
+      if (!settings.active) return;
+      const options = {
+        container_id: "widget", autosize: true, width: "100%", height: "100%",
+        symbol: settings.symbol, interval: settings.interval, timezone: "Asia/Seoul",
+        theme: settings.theme, style: "1", locale: settings.locale === "ko-KR" ? "kr" : "en",
+        toolbar_bg: settings.theme === "dark" ? "#1f2937" : "#f1f3f6",
+        enable_publishing: false, hide_side_toolbar: false, allow_symbol_change: true,
+        disabled_features: ["header_symbol_search"],
+        overrides: {
+          "mainSeriesProperties.candleStyle.upColor": settings.rise,
+          "mainSeriesProperties.candleStyle.downColor": settings.fall,
+          "mainSeriesProperties.candleStyle.borderUpColor": settings.rise,
+          "mainSeriesProperties.candleStyle.borderDownColor": settings.fall,
+          "mainSeriesProperties.candleStyle.wickUpColor": settings.rise,
+          "mainSeriesProperties.candleStyle.wickDownColor": settings.fall
+        }
+      };
+      const key = JSON.stringify(options);
+      if (key === renderedOptions) return;
+      document.getElementById("widget").replaceChildren();
+      new TradingView.widget(options);
+      renderedOptions = key;
+    }
+
+    function showError() {
+      statusBox.querySelector("p").textContent = settings.error;
+      statusBox.querySelector("button").textContent = settings.retry;
+      statusBox.hidden = false;
+    }
+
+    window.updateChart = function(next) {
+      settings = next;
+      document.documentElement.lang = next.locale;
+      document.documentElement.style.colorScheme = next.theme;
+      if (!next.active) return;
+      if (window.TradingView?.widget) {
+        try { renderWidget(); } catch { showError(); }
+      } else if (!library) {
+        library = document.createElement("script");
+        library.src = "https://s3.tradingview.com/tv.js";
+        library.onload = () => { try { renderWidget(); } catch { showError(); } };
+        library.onerror = showError;
+        document.head.appendChild(library);
+      }
+    };
+    statusBox.querySelector("button").onclick = () => location.reload();
+  </script>
+</body>
+</html>

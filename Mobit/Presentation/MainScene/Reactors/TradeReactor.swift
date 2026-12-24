@@ -466,6 +466,20 @@ extension TradeReactor {
 	  }
   }
   
+  // 상세 화면에서 선택한 마켓의 봉만 차트로 보낸다.
+  func fetchChartCandles(
+    interval: TradeChartInterval,
+    before: Date?,
+    count: Int
+  ) async throws -> [TradeChartCandle] {
+    try await cryptoDetailUseCase.fetchChartCandles(
+      market: selectedMarketCode,
+      interval: interval,
+      before: before,
+      count: count
+    ).value
+  }
+
   // 조회한 분봉 데이터를 차트 상태 변경 이벤트로 변환한다.
   private func loadCandleListMinutes(market: String, unit: Int32 = 60, to: String?, count: Int?) -> Observable<TradeMutation> {
 	return self.cryptoDetailUseCase.fetchCandleMinutes(market: market, unit: unit, to: to, count: count)
