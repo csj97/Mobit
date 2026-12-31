@@ -139,6 +139,7 @@ class TradeInformationView: UIView, ViewRule {
 	  forCellWithReuseIdentifier: "TradeInfoCollectionViewCell"
 	)
 
+	self.cryptoTagCollectionView.isHidden = cmcInformation?.tags?.isEmpty != false
 	self.cryptoTagCollectionView.delegate = self
 	self.cryptoTagCollectionView.dataSource = self
 	

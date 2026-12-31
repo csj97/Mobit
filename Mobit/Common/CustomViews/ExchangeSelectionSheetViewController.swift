@@ -133,7 +133,7 @@ final class ExchangeSelectionSheetViewController: UIViewController {
     // 두 거래소의 높이는 각 이름과 설명의 실제 길이에 따라 늘어난다.
     let optionsStackView = UIStackView(arrangedSubviews: exchangeOptions)
     optionsStackView.axis = .vertical
-    optionsStackView.spacing = 12
+    optionsStackView.spacing = MobitLayout.itemSpacing
     contentStackView.addArrangedSubview(optionsStackView)
 
     scrollView.showsVerticalScrollIndicator = false
@@ -260,6 +260,8 @@ final class ExchangeSelectionSheetViewController: UIViewController {
 }
 
 private final class ExchangeSelectionOptionButton: UIButton {
+  // 다크 모드에서는 선택 배지와 체크 표시를 계좌 선택 버튼 색상에 맞춘다.
+  private static let selectionColor = UIColor.mobitColors(.accountAction, light: .systemBlue)
   // 행의 선택을 실제 거래소와 연결한다.
   let exchange: Exchange
   // 시트 안의 임시 선택만 갱신한다.
@@ -320,7 +322,7 @@ private final class ExchangeSelectionOptionButton: UIButton {
     nameLabel.setContentHuggingPriority(.required, for: .horizontal)
     selectedBadgeLabel.text = FuturesText.text("investment_exchange_selected")
     selectedBadgeLabel.textColor = .white
-    selectedBadgeLabel.backgroundColor = .systemBlue
+    selectedBadgeLabel.backgroundColor = Self.selectionColor
     selectedBadgeLabel.layer.cornerRadius = 4
     selectedBadgeLabel.clipsToBounds = true
     selectedBadgeLabel.adjustsFontForContentSizeCategory = true
@@ -354,7 +356,7 @@ private final class ExchangeSelectionOptionButton: UIButton {
     rowStackView.spacing = 12
     rowStackView.isUserInteractionEnabled = false
     addSubview(rowStackView)
-    rowStackView.snp.makeConstraints { $0.edges.equalToSuperview().inset(14) }
+    rowStackView.snp.makeConstraints { $0.edges.equalToSuperview().inset(MobitLayout.contentInset) }
     snp.makeConstraints { $0.height.greaterThanOrEqualTo(72) }
     updateTextLayout()
     updateSelection()
@@ -387,7 +389,7 @@ private final class ExchangeSelectionOptionButton: UIButton {
       systemName: isSelected ? "checkmark.circle.fill" : "circle",
       withConfiguration: UIImage.SymbolConfiguration(pointSize: 24, weight: .medium)
     )
-    selectionImageView.tintColor = isSelected ? .systemBlue : .mobitColors(.investmentTextTertiary)
+    selectionImageView.tintColor = isSelected ? Self.selectionColor : .mobitColors(.investmentTextTertiary)
     accessibilityLabel = nameLabel.text
     accessibilityValue = supportLabel.text
     accessibilityTraits = isSelected ? [.button, .selected] : [.button]

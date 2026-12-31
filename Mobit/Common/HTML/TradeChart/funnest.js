@@ -2,9 +2,8 @@
 
 const container = document.getElementById("chart");
 const statusBox = document.getElementById("status");
-const pageSize = 200;
-const refreshDelay = 2000;
 const bridge = window.webkit.messageHandlers.tradeChart;
+const candleStatus = createCandleStatus("#chart .fnc-toolbar", () => subscription?.refresh());
 let settings;
 let widget;
 let starting = false;
@@ -45,41 +44,55 @@ function logCandlePages(chart) {
 }
 
 // 캔들 전용 API에서만 갱신한다. 이전 요청이 끝난 뒤 다음 조회를 예약한다.
-function subscribeBars(info, interval, onBar, onResetCache, onConnection) {
+function subscribeBars(info, interval, onBar, _onResetCache, onConnection) {
   let timer;
   let fetching = false;
-  const current = { pause: () => clearTimeout(timer), refresh };
+  const current = { pause, refresh };
   subscription = current;
+  const isCurrent = () => settings.active && subscription === current && !widget.chart.replay.active;
+
+  function pause() {
+    clearTimeout(timer);
+    candleStatus.pause();
+  }
 
   async function refresh() {
     clearTimeout(timer);
     if (!settings.active || fetching || subscription !== current) return;
     fetching = true;
     try {
-      const bars = await fetchBars(interval, 2);
-      if (!settings.active || subscription !== current) return;
-      const last = widget.chart.bars.at(-1);
-      // 장시간 복귀로 중간 봉이 누락되면 엔진이 최신 구간과 기존 뷰를 함께 복원한다.
-      if (last && bars.length && bars[0].time > last.time) {
-        onResetCache();
-        return;
+      // 과거 재생 중인 차트를 실시간 데이터로 덮어쓰지 않는다.
+      if (!isCurrent()) return;
+      const update = await fetchCandleUpdate(
+        widget.chart.bars.at(-1)?.time ?? -Infinity,
+        count => fetchBars(interval, count),
+        isCurrent
+      );
+      if (!update || !isCurrent()) return;
+      if (update.replace) {
+        widget.chart.setData(update.bars);
+      } else {
+        for (const bar of update.bars) onBar(bar);
       }
-      for (const bar of bars) {
-        if (!last || bar.time >= last.time) onBar(bar);
-      }
+      candleStatus.confirmed();
       onConnection?.({ status: "connected" });
     } catch {
-      if (settings.active && subscription === current) onConnection?.({ status: "reconnecting" });
+      if (isCurrent()) onConnection?.({ status: "reconnecting" });
     } finally {
       fetching = false;
-      if (settings.active && subscription === current) timer = setTimeout(refresh, refreshDelay);
+      if (isCurrent()) {
+        candleStatus.finish();
+        timer = setTimeout(refresh, refreshDelay);
+      }
     }
   }
 
+  candleStatus.confirmed();
   if (settings.active) timer = setTimeout(refresh, refreshDelay);
   return () => {
-    clearTimeout(timer);
-    if (subscription === current) subscription = null;
+    if (subscription !== current) return;
+    pause();
+    subscription = null;
   };
 }
 
@@ -217,6 +230,13 @@ async function startChart() {
       historyBatchSize: pageSize, pauseWhenHidden: false, attribution: true
     });
     if (settings.logCandles) logCandlePages(widget.chart);
+    widget.chart.on("replayChange", ({ active }) => {
+      if (active) subscription?.pause();
+      else if (settings.active && subscription) {
+        candleStatus.resume();
+        subscription.refresh();
+      }
+    });
     await restoreLayout(saved);
     widget.chart.on("stateChange", saveLayout);
     if (settings.labels) mountPortfolio(widget);
@@ -234,6 +254,7 @@ window.updateChart = function(next) {
   if (next.labels) updatePortfolioTheme(next);
   document.documentElement.lang = next.locale;
   document.documentElement.style.colorScheme = next.theme;
+  document.documentElement.dataset.theme = next.theme;
   document.documentElement.classList.toggle("expanded", next.fullScreen);
   if (!next.active) {
     subscription?.pause();
@@ -266,7 +287,8 @@ window.updateChart = function(next) {
   if (previous.interval !== next.interval || (!previous.active && !subscription)) {
     statusBox.hidden = true;
     widget.setSymbol(next.symbol, next.interval);
-  } else if (!previous.active) {
+  } else if (!previous.active && !widget.chart.replay.active) {
+    candleStatus.resume();
     subscription.refresh();
   }
 };

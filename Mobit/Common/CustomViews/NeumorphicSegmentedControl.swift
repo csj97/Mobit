@@ -94,8 +94,7 @@ class NeumorphicSegmentedControl: UIView {
 	stackView.snp.makeConstraints { make in
 	  make.leading.equalToSuperview().inset(4)
 	  make.trailing.equalToSuperview().inset(4)
-	  make.top.equalToSuperview().inset(4)
-	  make.bottom.equalToSuperview().inset(4)
+	  make.top.bottom.equalToSuperview()
 	}
   }
   
@@ -148,7 +147,7 @@ class NeumorphicSegmentedControl: UIView {
 		}
 
 		let selectedButton = buttons[selectedIndex]
-		let targetFrame = selectedButton.convert(selectedButton.bounds, to: self)
+		let targetFrame = selectedButton.convert(selectedButton.bounds.insetBy(dx: 0, dy: 4), to: self)
 
 		if animated {
 		  UIView.animate(withDuration: 0.25) {

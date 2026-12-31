@@ -140,8 +140,10 @@ final class InvestmentSummaryView: UIView {
     metricColumns.distribution = expandedText ? .fill : .fillEqually
     chargeStack.axis = expandedText ? .vertical : .horizontal
     chargeStack.alignment = expandedText ? .leading : .center
+    // 영문 지표명은 두 열 안에서 금액과 같은 줄에 두면 긴 금액을 가린다.
+    let usesEnglishTitles = Locale.preferredLanguages.first?.hasPrefix("ko") != true
     metricRows.forEach { row in
-      row.axis = expandedText || tableView.bounds.width < 350 ? .vertical : .horizontal
+      row.axis = expandedText || usesEnglishTitles || tableView.bounds.width < 350 ? .vertical : .horizontal
       row.alignment = .fill
     }
     // 외부에서 제공하는 너비를 먼저 반영해 이전 기기 너비로 줄바꿈하지 않는다.

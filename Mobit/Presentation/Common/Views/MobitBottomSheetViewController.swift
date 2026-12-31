@@ -128,6 +128,10 @@ class MobitBottomSheetViewController: MobitBaseViewController {
 	let button: UIButton = UIButton()
 	
 	button.tag = index
+	button.accessibilityLabel = sortType
+	button.isSelected = isSelected
+	label.isAccessibilityElement = false
+	imageView.isAccessibilityElement = false
 	button.addTarget(self, action: #selector(buttonTapped(_:)), for: .touchUpInside)
 	
 	view.backgroundColor = .mobitColors(.surfaceElevated)
@@ -165,6 +169,7 @@ class MobitBottomSheetViewController: MobitBaseViewController {
 	for (index, subview) in self.stackView.arrangedSubviews.enumerated() {
 	  guard let imageView = subview.subviews.compactMap({ $0 as? UIImageView }).first else { continue }
 	  let isSelected = index == selectedIndex
+	  subview.subviews.compactMap { $0 as? UIButton }.first?.isSelected = isSelected
 	  imageView.image = self.radioImage(isSelected: isSelected)
 	  imageView.tintColor = self.radioColor(isSelected: isSelected)
 	}

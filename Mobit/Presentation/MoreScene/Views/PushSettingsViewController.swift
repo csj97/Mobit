@@ -3,9 +3,7 @@ import UIKit
 import UserNotifications
 
 // 확인 버튼과 켜진 스위치가 같은 테마 색상을 사용한다.
-private let pushSettingsActionColor = UIColor { traits in
-  traits.userInterfaceStyle == .dark ? .systemGray5 : UIColor(hex: "#0B1C30")
-}
+private let pushSettingsActionColor = UIColor.mobitColors(.accentButton, light: UIColor(hex: "#0B1C30"))
 
 final class PushSettingsViewController: UIViewController {
   // 권한 확인 전에는 스위치 입력을 받지 않는다.
@@ -50,7 +48,7 @@ final class PushSettingsViewController: UIViewController {
     // 작은 기기나 큰 글씨에서는 카드 안에서 끝까지 스크롤한다.
     let card = UIScrollView()
     card.accessibilityIdentifier = "pushSettings.card"
-    card.backgroundColor = color("#FFFFFF", dark: .secondarySystemBackground)
+    card.backgroundColor = .mobitColors(.surfaceElevated, light: .white)
     card.layer.cornerRadius = 28
     card.contentInsetAdjustmentBehavior = .never
     view.addSubview(card)
@@ -65,7 +63,7 @@ final class PushSettingsViewController: UIViewController {
     // 제목부터 확인 버튼까지 콘텐츠의 고유 높이로 카드를 구성한다.
     let content = UIStackView()
     content.axis = .vertical
-    content.spacing = 6
+    content.spacing = MobitLayout.itemSpacing
     content.isLayoutMarginsRelativeArrangement = true
     content.directionalLayoutMargins = .init(top: 24, leading: 16, bottom: 24, trailing: 16)
     card.addSubview(content)
@@ -78,19 +76,19 @@ final class PushSettingsViewController: UIViewController {
     // 제목·설명과 버튼을 카드 행보다 8pt 안쪽에 맞춘다.
     let header = UIStackView()
     header.axis = .vertical
-    header.spacing = 2
+    header.spacing = MobitLayout.itemSpacing
     header.isLayoutMarginsRelativeArrangement = true
     header.directionalLayoutMargins = .init(top: 0, leading: 8, bottom: 0, trailing: 8)
     // 닫기 버튼은 시스템 기호와 별도의 접근성 이름을 사용한다.
     let closeButton = UIButton(type: .system)
     closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 13, weight: .bold)), for: .normal)
-    closeButton.tintColor = color("#4A4455", dark: .label)
-    closeButton.backgroundColor = color("#E5EEFF", dark: .tertiarySystemBackground)
-    closeButton.layer.cornerRadius = 16
+    closeButton.tintColor = .mobitColors(.textSecondary, light: UIColor(hex: "#4A4455"))
+    closeButton.backgroundColor = .mobitColors(.borderPrimary, light: UIColor(hex: "#E5EEFF"))
+    closeButton.layer.cornerRadius = MobitLayout.settingsCloseSize / 2
     closeButton.accessibilityLabel = FuturesText.text("settings_close")
     closeButton.accessibilityIdentifier = "pushSettings.close"
     closeButton.addTarget(self, action: #selector(close), for: .touchUpInside)
-    closeButton.snp.makeConstraints { $0.size.equalTo(32) }
+    closeButton.snp.makeConstraints { $0.size.equalTo(MobitLayout.settingsCloseSize) }
     // 제목은 VoiceOver 헤더 탐색에 포함한다.
     let title = label("push_settings_dialog", style: .headline)
     title.accessibilityTraits.insert(.header)
@@ -128,16 +126,21 @@ final class PushSettingsViewController: UIViewController {
     // 오류가 없으면 안내와 시스템 설정 버튼 모두 레이아웃에서 빠진다.
     let footer = UIStackView()
     footer.axis = .vertical
-    footer.spacing = 10
+    footer.spacing = MobitLayout.itemSpacing
     footer.isLayoutMarginsRelativeArrangement = true
     footer.directionalLayoutMargins = .init(top: 24, leading: 8, bottom: 0, trailing: 8)
     errorLabel.accessibilityIdentifier = "pushSettings.error"
     errorLabel.font = .preferredFont(forTextStyle: .footnote)
     errorLabel.adjustsFontForContentSizeCategory = true
     errorLabel.numberOfLines = 0
-    errorLabel.textColor = color("#BA1A1A", dark: .systemRed)
+    errorLabel.textColor = UIColor { traits in
+      traits.userInterfaceStyle == .dark ? UIColor.systemRed.resolvedColor(with: traits) : UIColor(hex: "#BA1A1A")
+    }
     footer.addArrangedSubview(errorLabel)
     systemButton.setTitle(FuturesText.text("push_settings_system"), for: .normal)
+    systemButton.titleLabel?.numberOfLines = 0
+    systemButton.titleLabel?.textAlignment = .center
+    systemButton.snp.makeConstraints { $0.height.greaterThanOrEqualTo(MobitLayout.minimumTouchSize) }
     systemButton.addTarget(self, action: #selector(openSettings), for: .touchUpInside)
     footer.addArrangedSubview(systemButton)
     // 확인은 이미 반영된 설정을 유지하고 팝업만 닫는다.
@@ -146,12 +149,12 @@ final class PushSettingsViewController: UIViewController {
     var configuration = UIButton.Configuration.filled()
     configuration.title = FuturesText.text("common_confirm")
     configuration.baseBackgroundColor = pushSettingsActionColor
-    configuration.baseForegroundColor = color("#FFFFFF", dark: .label)
+    configuration.baseForegroundColor = .white
     configuration.background.cornerRadius = 16
     configuration.cornerStyle = .fixed
     confirm.accessibilityIdentifier = "pushSettings.confirm"
     confirm.configuration = configuration
-    confirm.snp.makeConstraints { $0.height.greaterThanOrEqualTo(48) }
+    confirm.snp.makeConstraints { $0.height.greaterThanOrEqualTo(MobitLayout.primaryButtonHeight) }
     confirm.addTarget(self, action: #selector(close), for: .touchUpInside)
     footer.addArrangedSubview(confirm)
     content.addArrangedSubview(footer)
@@ -170,18 +173,14 @@ final class PushSettingsViewController: UIViewController {
     toggle.control.accessibilityHint = FuturesText.text(detail)
     // 모든 행에 같은 안쪽 여백을 적용하고 내용이 길면 높이를 늘린다.
     let card = UIStackView(arrangedSubviews: [texts, toggle])
-    card.spacing = 10
+    card.spacing = MobitLayout.itemSpacing
     card.alignment = .center
     card.isLayoutMarginsRelativeArrangement = true
-    card.directionalLayoutMargins = .init(top: 14, leading: 14, bottom: 14, trailing: 14)
+    card.directionalLayoutMargins = .init(top: 16, leading: 16, bottom: 16, trailing: 16)
     card.layer.cornerRadius = 16
-    card.backgroundColor = color("#F8F9FF", dark: .tertiarySystemBackground)
+    card.backgroundColor = .mobitColors(.surfacePrimary, light: UIColor(hex: "#F8F9FF"))
     card.snp.makeConstraints { $0.height.greaterThanOrEqualTo(72) }
     return card
-  }
-
-  private func color(_ light: String, dark: UIColor) -> UIColor {
-    UIColor { $0.userInterfaceStyle == .dark ? dark : UIColor(hex: light) }
   }
 
   private func label(_ key: String, style: UIFont.TextStyle) -> UILabel {
@@ -191,7 +190,9 @@ final class PushSettingsViewController: UIViewController {
     label.font = .preferredFont(forTextStyle: style)
     label.adjustsFontForContentSizeCategory = true
     label.numberOfLines = 0
-    label.textColor = style == .headline ? color("#0B1C30", dark: .label) : color("#565E74", dark: .secondaryLabel)
+    label.textColor = style == .headline
+      ? .mobitColors(.textPrimary, light: UIColor(hex: "#0B1C30"))
+      : .mobitColors(.textSecondary, light: UIColor(hex: "#565E74"))
     return label
   }
 

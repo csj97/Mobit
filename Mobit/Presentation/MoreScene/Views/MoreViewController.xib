@@ -54,7 +54,7 @@
                     </subviews>
                     <constraints>
                         <constraint firstItem="MOR-HD-TTL" firstAttribute="top" secondItem="MOR-HD-VIW" secondAttribute="top" constant="12" id="MOR-UI-019"/>
-                        <constraint firstItem="MOR-HD-TTL" firstAttribute="leading" secondItem="MOR-HD-VIW" secondAttribute="leading" constant="24" id="MOR-UI-020"/>
+                        <constraint firstItem="MOR-HD-TTL" firstAttribute="leading" secondItem="MOR-HD-VIW" secondAttribute="leading" constant="20" id="MOR-UI-020"/>
                         <constraint firstAttribute="bottom" secondItem="MOR-HD-TTL" secondAttribute="bottom" constant="16" id="MOR-UI-021"/>
                         <constraint firstItem="MOR-HD-GER" firstAttribute="leading" relation="greaterThanOrEqual" secondItem="MOR-HD-TTL" secondAttribute="trailing" constant="16" id="MOR-UI-022"/>
                         <constraint firstAttribute="trailing" secondItem="MOR-HD-GER" secondAttribute="trailing" constant="20" id="MOR-UI-023"/>
@@ -68,10 +68,10 @@
                 <scrollView clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleToFill" alwaysBounceVertical="YES" showsHorizontalScrollIndicator="NO" translatesAutoresizingMaskIntoConstraints="NO" id="MOR-SC-VIW">
                     <rect key="frame" x="0.0" y="196.66666666666666" width="393" height="507.33333333333337"/>
                     <subviews>
-                        <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="20" translatesAutoresizingMaskIntoConstraints="NO" id="MOR-CT-STK">
+                        <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="24" translatesAutoresizingMaskIntoConstraints="NO" id="MOR-CT-STK">
                             <rect key="frame" x="20" y="16" width="353" height="1081.6666666666667"/>
                             <subviews>
-                                <stackView opaque="NO" contentMode="scaleToFill" placeholderIntrinsicWidth="infinite" placeholderIntrinsicHeight="400" axis="vertical" spacing="14" translatesAutoresizingMaskIntoConstraints="NO" id="MOR-AC-STK">
+                                <stackView opaque="NO" contentMode="scaleToFill" placeholderIntrinsicWidth="infinite" placeholderIntrinsicHeight="400" axis="vertical" spacing="16" translatesAutoresizingMaskIntoConstraints="NO" id="MOR-AC-STK">
                                     <rect key="frame" x="0.0" y="0.0" width="353" height="400"/>
                                 </stackView>
                                 <stackView hidden="YES" opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="4" translatesAutoresizingMaskIntoConstraints="NO" id="MOR-ER-STK">
@@ -147,9 +147,9 @@
                                     </subviews>
                                     <color key="backgroundColor" name="surface_primary"/>
                                     <constraints>
-                                        <constraint firstItem="MOR-IN-CRD-S" firstAttribute="top" secondItem="MOR-IN-CRD" secondAttribute="top" constant="20" id="MOR-UI-034"/>
-                                        <constraint firstItem="MOR-IN-CRD-S" firstAttribute="leading" secondItem="MOR-IN-CRD" secondAttribute="leading" constant="18" id="MOR-UI-035"/>
-                                        <constraint firstAttribute="trailing" secondItem="MOR-IN-CRD-S" secondAttribute="trailing" constant="18" id="MOR-UI-036"/>
+                                        <constraint firstItem="MOR-IN-CRD-S" firstAttribute="top" secondItem="MOR-IN-CRD" secondAttribute="top" constant="16" id="MOR-UI-034"/>
+                                        <constraint firstItem="MOR-IN-CRD-S" firstAttribute="leading" secondItem="MOR-IN-CRD" secondAttribute="leading" constant="16" id="MOR-UI-035"/>
+                                        <constraint firstAttribute="trailing" secondItem="MOR-IN-CRD-S" secondAttribute="trailing" constant="16" id="MOR-UI-036"/>
                                         <constraint firstAttribute="bottom" secondItem="MOR-IN-CRD-S" secondAttribute="bottom" constant="4" id="MOR-UI-037"/>
                                     </constraints>
                                 </view>
@@ -189,9 +189,9 @@
                                     </subviews>
                                     <color key="backgroundColor" name="surface_primary"/>
                                     <constraints>
-                                        <constraint firstItem="MOR-CM-CRD-S" firstAttribute="top" secondItem="MOR-CM-CRD" secondAttribute="top" constant="20" id="MOR-UI-041"/>
-                                        <constraint firstItem="MOR-CM-CRD-S" firstAttribute="leading" secondItem="MOR-CM-CRD" secondAttribute="leading" constant="18" id="MOR-UI-042"/>
-                                        <constraint firstAttribute="trailing" secondItem="MOR-CM-CRD-S" secondAttribute="trailing" constant="18" id="MOR-UI-043"/>
+                                        <constraint firstItem="MOR-CM-CRD-S" firstAttribute="top" secondItem="MOR-CM-CRD" secondAttribute="top" constant="16" id="MOR-UI-041"/>
+                                        <constraint firstItem="MOR-CM-CRD-S" firstAttribute="leading" secondItem="MOR-CM-CRD" secondAttribute="leading" constant="16" id="MOR-UI-042"/>
+                                        <constraint firstAttribute="trailing" secondItem="MOR-CM-CRD-S" secondAttribute="trailing" constant="16" id="MOR-UI-043"/>
                                         <constraint firstAttribute="bottom" secondItem="MOR-CM-CRD-S" secondAttribute="bottom" constant="4" id="MOR-UI-044"/>
                                     </constraints>
                                 </view>
@@ -208,7 +208,7 @@
                         <constraint firstItem="MOR-CT-STK" firstAttribute="top" secondItem="MOR-SC-CNT" secondAttribute="top" constant="16" id="MOR-UI-045"/>
                         <constraint firstItem="MOR-CT-STK" firstAttribute="leading" secondItem="MOR-SC-CNT" secondAttribute="leading" constant="20" id="MOR-UI-046"/>
                         <constraint firstItem="MOR-SC-CNT" firstAttribute="trailing" secondItem="MOR-CT-STK" secondAttribute="trailing" constant="20" id="MOR-UI-047"/>
-                        <constraint firstItem="MOR-SC-CNT" firstAttribute="bottom" secondItem="MOR-CT-STK" secondAttribute="bottom" constant="28" id="MOR-UI-048"/>
+                        <constraint firstItem="MOR-SC-CNT" firstAttribute="bottom" secondItem="MOR-CT-STK" secondAttribute="bottom" constant="24" id="MOR-UI-048"/>
                         <constraint firstItem="MOR-SC-FRM" firstAttribute="width" secondItem="MOR-CT-STK" secondAttribute="width" constant="40" id="MOR-UI-049"/>
                     </constraints>
                     <viewLayoutGuide key="contentLayoutGuide" id="MOR-SC-CNT"/>
@@ -224,7 +224,7 @@
                 <constraint firstItem="MOR-SC-VIW" firstAttribute="leading" secondItem="MOR-RT-SAF" secondAttribute="leading" id="MOR-UI-054"/>
                 <constraint firstItem="MOR-SC-VIW" firstAttribute="trailing" secondItem="MOR-RT-SAF" secondAttribute="trailing" id="MOR-UI-055"/>
                 <constraint firstItem="MOR-SC-VIW" firstAttribute="bottom" secondItem="MOR-RT-SAF" secondAttribute="bottom" constant="-80" id="MOR-UI-056" userLabel="Custom tab bar and content spacing"/>
-                <constraint firstItem="MOR-SC-VIW" firstAttribute="top" secondItem="MOR-HD-VIW" secondAttribute="bottom" constant="10" id="YZu-wZ-VQC"/>
+                <constraint firstItem="MOR-SC-VIW" firstAttribute="top" secondItem="MOR-HD-VIW" secondAttribute="bottom" constant="8" id="YZu-wZ-VQC"/>
             </constraints>
             <point key="canvasLocation" x="138.1679389312977" y="69.718309859154928"/>
         </view>

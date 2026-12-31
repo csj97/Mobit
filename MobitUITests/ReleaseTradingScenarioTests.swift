@@ -5,6 +5,48 @@ final class ReleaseTradingScenarioTests: XCTestCase {
     continueAfterFailure = false
   }
 
+  func testTabTargetsAndSettingsDismissalWithoutChangingPreferences() throws {
+    // 사용자가 바꾼 설정이나 알림 권한은 건드리지 않는다.
+    let application = XCUIApplication()
+    application.launchArguments += ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
+    application.launch()
+    for tab in ["exchange", "wallet", "news", "more"] {
+      // 텍스트나 아이콘이 아닌 탭의 실제 터치 영역을 검사한다.
+      let button = application.buttons["tab.\(tab)"]
+      XCTAssertTrue(button.waitForExistence(timeout: 25))
+      XCTAssertGreaterThanOrEqual(button.frame.height, 44)
+      XCTAssertGreaterThanOrEqual(button.frame.width, 44)
+      button.tap()
+      XCTAssertTrue(button.isSelected)
+      capture("tab-\(tab)", application: application)
+    }
+    // 헤더의 설정과 스크롤 안에 있는 알림 설정은 서로 다른 방식으로 표시된다.
+    for (menu, close) in [("more.header.settings", "settings.close"), ("more.notifications", "pushSettings.close")] {
+      // 작은 기기에서는 메뉴가 보이는 위치까지 스크롤한다.
+      let entry = application.buttons[menu]
+      XCTAssertTrue(entry.waitForExistence(timeout: 5))
+      for _ in 0..<5 where !entry.isHittable {
+        application.scrollViews.firstMatch.swipeUp()
+      }
+      entry.tap()
+      // 각 모달의 닫기 버튼이 실제로 탭 가능한 상태인지 확인한다.
+      let dismiss = application.buttons[close]
+      XCTAssertTrue(dismiss.waitForExistence(timeout: 5))
+      // 시트 전환 애니메이션 중에는 접근성 프레임도 함께 축소된다.
+      let fullSize = NSPredicate { element, _ in
+        guard let button = element as? XCUIElement else { return false }
+        return button.isHittable && button.frame.height >= 44 && button.frame.width >= 44
+      }
+      XCTAssertEqual(
+        XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: fullSize, object: dismiss)], timeout: 5),
+        .completed
+      )
+      capture(menu, application: application)
+      dismiss.tap()
+      XCTAssertTrue(dismiss.waitForNonExistence(timeout: 5))
+    }
+  }
+
   func testFourAccountNavigationAndMarketAvailability() throws {
     // 실제 앱을 통해 거래소와 상품을 바꿀 때 표시되는 거래 범위를 확인한다.
     let application = XCUIApplication()
@@ -43,8 +85,8 @@ final class ReleaseTradingScenarioTests: XCTestCase {
     let application = XCUIApplication()
     application.launchArguments += ["-AppleLanguages", "(ko)", "-AppleLocale", "ko_KR"]
     application.launch()
-    // 커스텀 탭바의 더보기 레이블로 화면을 연다.
-    let moreTab = application.staticTexts["더보기"].firstMatch
+    // 실제 탭 버튼으로 더보기 화면을 연다.
+    let moreTab = application.buttons["tab.more"]
     XCTAssertTrue(moreTab.waitForExistence(timeout: 25))
     moreTab.tap()
     // 화면 아래의 초기화 메뉴가 보일 때까지 스크롤한다.
@@ -120,6 +162,7 @@ final class ReleaseTradingScenarioTests: XCTestCase {
     // 같은 KRW 종목으로 현물과 선물의 주문 화면을 비교한다.
     let searchField = application.searchFields.firstMatch
     XCTAssertTrue(searchField.waitForExistence(timeout: 10))
+    XCTAssertTrue(searchField.wait(for: \.isHittable, toEqual: true, timeout: 10))
     searchField.tap()
     if !(searchField.value as? String ?? "").isEmpty,
       application.buttons["Clear text"].exists {

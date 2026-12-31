@@ -251,6 +251,9 @@
                                             </stackView>
                                             <button opaque="NO" contentMode="scaleToFill" semanticContentAttribute="forceRightToLeft" horizontalHuggingPriority="252" horizontalCompressionResistancePriority="751" contentHorizontalAlignment="center" contentVerticalAlignment="center" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="Tzz-fu-SXt">
                                                 <rect key="frame" x="240" y="0.0" width="81" height="38"/>
+                                                <constraints>
+                                                    <constraint firstAttribute="height" relation="greaterThanOrEqual" constant="44" id="pnl-share-height"/>
+                                                </constraints>
                                                 <fontDescription key="fontDescription" type="system" weight="medium" pointSize="12"/>
                                                 <color key="tintColor" name="investment_text_secondary"/>
                                                 <inset key="contentEdgeInsets" minX="10" minY="8" maxX="16" maxY="8"/>
@@ -279,10 +282,10 @@
                         </subviews>
                         <color key="backgroundColor" name="background_primary"/>
                         <constraints>
-                            <constraint firstAttribute="bottom" secondItem="Hv0-e8-hih" secondAttribute="bottom" constant="20" id="PyR-4q-Vw0-bottom"/>
-                            <constraint firstItem="Hv0-e8-hih" firstAttribute="leading" secondItem="PyR-4q-Vw0" secondAttribute="leading" constant="20" id="PyR-4q-Vw0-leading"/>
-                            <constraint firstItem="Hv0-e8-hih" firstAttribute="top" secondItem="PyR-4q-Vw0" secondAttribute="top" constant="20" id="PyR-4q-Vw0-top"/>
-                            <constraint firstAttribute="trailing" secondItem="Hv0-e8-hih" secondAttribute="trailing" constant="20" id="PyR-4q-Vw0-trailing"/>
+                            <constraint firstAttribute="bottom" secondItem="Hv0-e8-hih" secondAttribute="bottom" constant="16" id="PyR-4q-Vw0-bottom"/>
+                            <constraint firstItem="Hv0-e8-hih" firstAttribute="leading" secondItem="PyR-4q-Vw0" secondAttribute="leading" constant="16" id="PyR-4q-Vw0-leading"/>
+                            <constraint firstItem="Hv0-e8-hih" firstAttribute="top" secondItem="PyR-4q-Vw0" secondAttribute="top" constant="16" id="PyR-4q-Vw0-top"/>
+                            <constraint firstAttribute="trailing" secondItem="Hv0-e8-hih" secondAttribute="trailing" constant="16" id="PyR-4q-Vw0-trailing"/>
                         </constraints>
                         <userDefinedRuntimeAttributes>
                             <userDefinedRuntimeAttribute type="number" keyPath="layer.cornerRadius">

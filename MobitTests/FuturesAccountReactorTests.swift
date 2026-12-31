@@ -939,7 +939,8 @@ final class FuturesAccountReactorTests: XCTestCase {
             waitForNoticeUpdates(0.05)
             window.layoutIfNeeded()
             tabs.view.layoutIfNeeded()
-            main.view.layoutIfNeeded()
+            // 탭 전환으로 윈도우에서 분리된 거래소 목록은 레이아웃하지 않는다.
+            (tab == 0 ? main : investment).view.layoutIfNeeded()
             tabs.view.layoutIfNeeded()
             XCTAssertFalse(selector.isHidden)
             XCTAssertFalse(selector.hasAmbiguousLayout)
@@ -5430,6 +5431,13 @@ final class FuturesAccountReactorTests: XCTestCase {
 
   @MainActor
   func testInvestmentMaximumSingleLineAmountKeepsFullHeight() throws {
+    for style in [UIUserInterfaceStyle.light, .dark] {
+      try assertInvestmentAmountHeight(style: style)
+    }
+  }
+
+  @MainActor
+  private func assertInvestmentAmountHeight(style: UIUserInterfaceStyle) throws {
     // 320pt 화면에서 두 원화 지표가 동시에 축소되는 실제 포지션이다.
     let position = try FuturesCalculator.open(
       domesticFuturesOrder(symbol: "KRW-BTC", leverage: 1, margin: 999_999_999_999_999, price: 1)
@@ -5454,6 +5462,7 @@ final class FuturesAccountReactorTests: XCTestCase {
     controller.view = table
     // 창에 표시한 셀의 렌더링을 확인한다.
     let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 852))
+    window.overrideUserInterfaceStyle = style
     window.rootViewController = controller
     window.makeKeyAndVisible()
     defer { window.isHidden = true; window.rootViewController = nil }
@@ -5514,19 +5523,22 @@ final class FuturesAccountReactorTests: XCTestCase {
         ancestor = view.superview
       }
     }
-    // 레이아웃과 숫자 글리프가 함께 표시되는 실제 계층을 보관한다.
-    var rendered = false
-    // 자동 축소된 금액을 포함하는 실제 화면 이미지다.
-    let renderedImage = UIGraphicsImageRenderer(bounds: cell.bounds).image { _ in
-      rendered = cell.drawHierarchy(in: cell.bounds, afterScreenUpdates: true)
+    XCTAssertEqual(cell.traitCollection.userInterfaceStyle, style)
+    // 창의 이전 화면 대신 현재 테마로 갱신한 셀 자체를 픽셀 단위로 검사한다.
+    let renderedImage = UIGraphicsImageRenderer(bounds: cell.bounds).image { context in
+      cell.traitCollection.performAsCurrent {
+        for view in descendants(cell) where !view.isHidden {
+          view.setNeedsDisplay()
+          view.layer.displayIfNeeded()
+        }
+        cell.layer.render(in: context.cgContext)
+      }
     }
-    XCTAssertTrue(rendered)
     // 실제 레이블의 위아래 경계까지 숫자가 그려지면 글리프가 잘린 상태다.
     let cellImage = try XCTUnwrap(renderedImage.cgImage)
-    for label in [cell.sideBadgeLabel, cell.leverageBadgeLabel] {
-      // 잘리지 않은 방향·레버리지 글자의 실제 그리기 높이를 검사한다.
-      let label = try XCTUnwrap(label)
-      // 전체 셀 이미지에서 배지 레이블만 픽셀 단위로 추출한다.
+    // 배지와 금액 모두 현재 테마의 글자색으로 실제 렌더링 경계를 찾는다.
+    func renderedRows(of label: UILabel, textColor: UIColor) throws -> (rows: [Int], height: Int) {
+      // 전체 셀 이미지에서 대상 레이블만 픽셀 단위로 추출한다.
       let frame = label.convert(label.bounds, to: cell)
       // 렌더링 배율을 반영한 레이블 이미지의 픽셀 영역이다.
       let pixelRect = CGRect(
@@ -5538,7 +5550,7 @@ final class FuturesAccountReactorTests: XCTestCase {
       // 실제 화면에서 레이블이 차지한 부분이다.
       let labelImage = try XCTUnwrap(cellImage.cropping(to: pixelRect))
       // 배경과 구분되는 글자 색을 실제 테마에 맞춰 확인한다.
-      let color = label.textColor.resolvedColor(with: label.traitCollection)
+      let color = textColor.resolvedColor(with: label.traitCollection)
       // 글자 색의 RGB 성분을 픽셀 값과 비교한다.
       var (red, green, blue, alpha): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
       XCTAssertTrue(color.getRed(&red, green: &green, blue: &blue, alpha: &alpha))
@@ -5573,6 +5585,13 @@ final class FuturesAccountReactorTests: XCTestCase {
           return difference < 3 * 60 * 60
         }
       }
+      return (foregroundRows, labelImage.height)
+    }
+    for label in [cell.sideBadgeLabel, cell.leverageBadgeLabel] {
+      // 잘리지 않은 방향·레버리지 글자의 실제 그리기 높이를 검사한다.
+      let label = try XCTUnwrap(label)
+      // 배지 글자가 차지하는 픽셀 높이를 확인한다.
+      let foregroundRows = try renderedRows(of: label, textColor: label.textColor).rows
       XCTAssertGreaterThanOrEqual(
         CGFloat(foregroundRows.count),
         ceil(label.font.lineHeight * renderedImage.scale * 0.3),
@@ -5582,48 +5601,15 @@ final class FuturesAccountReactorTests: XCTestCase {
     for value in [cell.cryptoEvalPrice, cell.cryptoBuyPrice] {
       // 두 금액 레이블을 각각 검증한다.
       let value = try XCTUnwrap(value)
-      // 셀 스냅샷에서 숫자 레이블만 픽셀 단위로 잘라낸다.
-      let frame = value.convert(value.bounds, to: cell)
-      // 렌더링 이미지의 배율을 적용한 픽셀 영역이다.
-      let pixelRect = CGRect(
-        x: Int(frame.minX * renderedImage.scale),
-        y: Int(frame.minY * renderedImage.scale),
-        width: Int(frame.width * renderedImage.scale),
-        height: Int(frame.height * renderedImage.scale)
-      )
-      // 경계에 그려진 숫자를 검사할 레이블 이미지다.
-      let labelImage = try XCTUnwrap(cellImage.cropping(to: pixelRect))
-      // RGBA 형식의 한 줄에 필요한 바이트 수다.
-      let bytesPerRow = labelImage.width * 4
-      // 레이블 이미지를 정규화한 픽셀 버퍼다.
-      var pixels = [UInt8](repeating: 0, count: bytesPerRow * labelImage.height)
-      // 플랫폼의 이미지 저장 형식에 관계없이 RGBA로 변환한다.
-      let renderedPixels = pixels.withUnsafeMutableBytes { buffer in
-        guard let context = CGContext(
-          data: buffer.baseAddress,
-          width: labelImage.width,
-          height: labelImage.height,
-          bitsPerComponent: 8,
-          bytesPerRow: bytesPerRow,
-          space: CGColorSpaceCreateDeviceRGB(),
-          bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue | CGBitmapInfo.byteOrder32Big.rawValue
-        ) else { return false }
-        context.draw(labelImage, in: CGRect(x: 0, y: 0, width: labelImage.width, height: labelImage.height))
-        return true
-      }
-      XCTAssertTrue(renderedPixels)
-      for row in [0, labelImage.height - 1] {
-        // 어두운 숫자 픽셀이 경계에 걸친 개수다.
-        let darkPixels = (0..<labelImage.width).filter { column in
-          // 현재 픽셀의 RGBA 시작 위치다.
-          let offset = row * bytesPerRow + column * 4
-          return pixels[offset] < 100 && pixels[offset + 1] < 100 && pixels[offset + 2] < 100
-        }.count
-        XCTAssertEqual(darkPixels, 0, "숫자 글리프가 레이블 경계에서 잘렸습니다.")
-      }
+      // 여러 색을 쓰는 attributedText는 UILabel의 기본색과 숫자의 표시색이 다를 수 있다.
+      let renderedValue = try renderedRows(of: value, textColor: .mobitColors(.investmentTextPrimary))
+      XCTAssertFalse(renderedValue.rows.isEmpty)
+      XCTAssertFalse(renderedValue.rows.contains(0))
+      XCTAssertFalse(renderedValue.rows.contains(renderedValue.height - 1))
     }
+    // 각 모드에서 검증한 금액과 배지의 렌더링을 함께 보관한다.
     let screenshot = XCTAttachment(image: renderedImage)
-    screenshot.name = "Investment-maximum-amount-320"
+    screenshot.name = "Investment-maximum-amount-320-\(style == .light ? "light" : "dark")"
     screenshot.lifetime = .keepAlways
     add(screenshot)
     withExtendedLifetime(source) {}
@@ -6192,7 +6178,7 @@ final class FuturesAccountReactorTests: XCTestCase {
     XCTAssertTrue(button is InvestmentChargeButton)
     XCTAssertFalse(button is MobitChargeButton)
     XCTAssertEqual(button.bounds.width, 80, accuracy: 0.5)
-    XCTAssertEqual(button.bounds.height, 32, accuracy: 0.5)
+    XCTAssertEqual(button.bounds.height, 44, accuracy: 0.5)
     XCTAssertEqual(button.configuration?.title, FuturesText.text("investment_recharge"))
     XCTAssertFalse(button.hasAmbiguousLayout)
     // 고정 크기 안에서 원래 XIB 글꼴과 한 줄 제목을 모두 보존해야 한다.
@@ -6245,8 +6231,8 @@ final class FuturesAccountReactorTests: XCTestCase {
     })
     XCTAssertTrue(exchange.superview === title.superview)
     XCTAssertTrue(history.superview === title.superview)
-    XCTAssertEqual(history.bounds.size.width, 24, accuracy: 0.5)
-    XCTAssertEqual(history.bounds.size.height, 24, accuracy: 0.5)
+    XCTAssertEqual(history.bounds.size.width, 44, accuracy: 0.5)
+    XCTAssertEqual(history.bounds.size.height, 44, accuracy: 0.5)
     XCTAssertGreaterThan(history.currentImage?.size.height ?? 0, 0)
     XCTAssertGreaterThan(history.imageView?.bounds.height ?? 0, 0)
     // 버튼 밖으로 원본 심볼이 그려져 잘리는 상태도 크기 검증에 포함한다.

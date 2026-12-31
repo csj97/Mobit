@@ -276,7 +276,17 @@ final class InvestmentExchangeSheetTests: XCTestCase {
           && navigation.transitionCoordinator == nil
       }
       // 메인과 투자내역이 같은 컨트롤러를 여는지 확인할 실제 버튼이다.
-      let selector = try control(main, "main.exchange")
+      let selector = try XCTUnwrap(control(main, "main.exchange") as? UIButton)
+      try assertMainHeaderLayout(main, selector: selector)
+      // 시트가 상단을 가리기 전에 검색 행의 실제 배경을 기록한다.
+      let searchRow = try XCTUnwrap(selector.superview)
+      // 현물과 선물의 검색 행을 같은 기준으로 비교한다.
+      let header = XCTAttachment(image: UIGraphicsImageRenderer(bounds: searchRow.bounds).image {
+        searchRow.layer.render(in: $0.cgContext)
+      })
+      header.name = "Search-\(product.rawValue)"
+      header.lifetime = .keepAlways
+      add(header)
       selector.sendActions(for: .touchUpInside)
       // 표시 중 연속 탭해도 현재 시트 위에 다른 시트를 쌓으면 안 된다.
       let firstSheet = try XCTUnwrap(main.presentedViewController as? ExchangeSelectionSheetViewController)
@@ -324,6 +334,40 @@ final class InvestmentExchangeSheetTests: XCTestCase {
       XCTAssertEqual(ExchangeSelectionStore.currentProduct, product)
       XCTAssertTrue(main.coordinator === coordinator)
     }
+  }
+
+  @MainActor
+  private func assertMainHeaderLayout(_ main: MainViewController, selector: UIButton) throws {
+    // 검색바의 외곽이 아닌 실제 입력칸을 기준으로 배경 위치를 확인한다.
+    let field = main.searchBar.searchTextField
+    if #available(iOS 26.0, *) {
+      XCTAssertEqual(field.borderStyle, .none)
+    }
+    // 버튼과 같은 좌표계에서 상하단을 비교한다.
+    let fieldFrame = field.convert(field.bounds, to: selector)
+    // 배경을 줄여도 버튼의 터치 영역은 유지돼야 한다.
+    let insets = try XCTUnwrap(selector.configuration?.background.backgroundInsets)
+    XCTAssertGreaterThanOrEqual(selector.bounds.height, MobitLayout.minimumTouchSize)
+    XCTAssertGreaterThanOrEqual(insets.top, 0)
+    XCTAssertGreaterThanOrEqual(insets.bottom, 0)
+    XCTAssertEqual(insets.top, fieldFrame.minY, accuracy: 0.5)
+    XCTAssertEqual(selector.bounds.height - insets.bottom, fieldFrame.maxY, accuracy: 0.5)
+
+    // FlexLayout의 첫 측정 전 높이 0인 잔고 영역을 재현한다.
+    let summary = try XCTUnwrap(main.rootContainer.subviews.compactMap { $0 as? SelfSizingContentView }.first)
+    // 측정이 끝나면 상하 여백이 모두 복구되어야 한다.
+    let stack = try XCTUnwrap(summary.subviews.first as? UIStackView)
+    // 최초 높이 제약을 해제한 뒤 실제 콘텐츠 높이로 다시 배치한다.
+    let initialHeight = summary.heightAnchor.constraint(equalToConstant: 0)
+    summary.frame.size.height = 0
+    initialHeight.isActive = true
+    summary.layoutIfNeeded()
+    initialHeight.isActive = false
+    summary.frame.size.height = summary.sizeThatFits(summary.bounds.size).height
+    summary.layoutIfNeeded()
+    XCTAssertGreaterThan(stack.bounds.height, 0)
+    XCTAssertEqual(stack.frame.minY, 10, accuracy: 0.5)
+    XCTAssertEqual(summary.bounds.height - stack.frame.maxY, 10, accuracy: 0.5)
   }
 
   @MainActor
@@ -1170,7 +1214,11 @@ final class InvestmentXIBLayoutTests: XCTestCase {
 
   func testPNLValuesShrinkOnOneLineAndUpdateOnResizeAndReuse() throws {
     // 작은 값부터 70%로도 들어가지 않는 값까지 실제 PNL 설정 경로로 표시한다.
-    let prices: [Double] = [1_234, 1_234_567, 1_234_567_890, 1_234_567_890_123, 1_234_567_890_123_456, 1.23456789e24, 9e30, 9e60]
+    let prices: [Double] = [
+      1_234, 1_234_567, 1_234_567_890, 1_234_567_890_123, 1_234_567_890_123_456,
+      // 언어별 단위 길이가 달라도 기본 크기와 말줄임 사이의 축소 구간을 검증한다.
+      9e16, 9e18, 9e20, 9e22, 1.23456789e24, 9e27, 9e30, 9e36, 9e42, 9e60
+    ]
     for initialWidth: CGFloat in [320, 375, 393] {
       // 실제 XIB와 자동 높이 테이블을 이용해 표시 크기를 검증한다.
       let cell = try XCTUnwrap(try loadNib("PNLTableViewCell") as? PNLTableViewCell)

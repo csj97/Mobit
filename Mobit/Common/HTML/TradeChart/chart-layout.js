@@ -17,7 +17,11 @@ function chartPreferences(styles) {
   for (const field of preferenceFields) {
     const path = field.split(".");
     const value = path.reduce((source, key) => source?.[key], styles);
-    if (typeof value !== "boolean" && typeof value !== "string") continue;
+    if (field === "candle.type") {
+      if (!Object.values(klinecharts.CandleType).includes(value)) continue;
+    } else if (field === "yAxis.type") {
+      if (!["normal", "percentage", "log"].includes(value)) continue;
+    } else if (typeof value !== "boolean") continue;
     let target = result;
     for (const key of path.slice(0, -1)) {
       target[key] ??= {};
@@ -68,21 +72,52 @@ function drawingTime(anchor, offset, interval) {
   return anchor + offset * (candleEnd(anchor, interval) - anchor);
 }
 
+function parseLayoutValue(json) {
+  try {
+    return JSON.parse(json);
+  } catch {
+    console.warn("Invalid KLineChart layout item");
+    return null;
+  }
+}
+
+function validIndicator(item) {
+  if (!item || !klinecharts.getSupportedIndicators().includes(item.name) || typeof item.main !== "boolean") return false;
+  const { calcParams, lines, visible, selected } = item;
+  if (visible !== undefined && typeof visible !== "boolean") return false;
+  if (selected !== undefined && typeof selected !== "boolean") return false;
+  if (calcParams !== undefined) {
+    if (!Array.isArray(calcParams) || !calcParams.every(value => Number.isFinite(value) && value > 0)) return false;
+    if (fixedIndicatorLines[item.name] && calcParams.length !== indicatorDefaults[item.name].length) return false;
+    if (!calcParams.length && indicatorDefaults[item.name]?.length && item.name !== "VOL") return false;
+  }
+  return lines === undefined || (Array.isArray(lines) && lines.every(line =>
+    typeof line?.enabled === "boolean" && typeof line.color === "string" &&
+    Number.isFinite(line.size) && line.size > 0 && ["solid", "dashed"].includes(line.style)));
+}
+
+function validDrawing(drawing) {
+  return typeof drawing?.id === "string" && drawing.id.length > 0 &&
+    klinecharts.getSupportedOverlays().includes(drawing.name) &&
+    (drawing.indicator == null || typeof drawing.indicator === "string") &&
+    Array.isArray(drawing.points) && drawing.points.length > 0 &&
+    drawing.points.every(point => Number.isFinite(point?.timestamp) && Number.isFinite(point.value));
+}
+
 function mergeLegacyDrawings(legacy) {
   const drawings = new Map();
   for (const [interval, json] of Object.entries(legacy)) {
-    try {
-      for (const drawing of JSON.parse(json)) {
-        if (!drawing?.id || !Array.isArray(drawing.points)) continue;
-        // 서로 다른 문서에서 같은 ID가 발급됐어도 양쪽 작도를 보존한다.
-        while (drawings.has(drawing.id)) drawing.id += "_" + interval;
-        drawing.points = drawing.points.map(point => point.anchor == null ? point : {
-          timestamp: drawingTime(point.anchor, point.offset, interval), value: point.value
-        });
-        drawings.set(drawing.id, JSON.stringify(drawing));
-      }
-    } catch (error) {
-      console.error("Invalid chart drawings", interval, error);
+    const items = parseLayoutValue(json);
+    if (!Array.isArray(items)) continue;
+    for (const drawing of items) {
+      if (!Array.isArray(drawing?.points)) continue;
+      drawing.points = drawing.points.map(point => !Number.isFinite(point?.anchor) || !Number.isFinite(point.offset) ? point : {
+        timestamp: drawingTime(point.anchor, point.offset, interval), value: point.value
+      });
+      if (!validDrawing(drawing)) continue;
+      // 서로 다른 문서에서 같은 ID가 발급됐어도 양쪽 작도를 보존한다.
+      while (drawings.has(drawing.id)) drawing.id += "_" + interval;
+      drawings.set(drawing.id, JSON.stringify(drawing));
     }
   }
   return Object.fromEntries(drawings);
@@ -90,19 +125,30 @@ function mergeLegacyDrawings(legacy) {
 
 async function loadChartLayout(interval) {
   const bridge = window.webkit.messageHandlers.tradeChart;
-  const stored = await bridge.postMessage({ action: "load", interval });
+  const stored = await bridge.postMessage({ action: "load", interval }).catch(() => {
+    console.warn("KLineChart layout unavailable");
+    return {};
+  });
   if (stored.legacyDrawings && Object.keys(stored.legacyDrawings).length) {
-    stored.drawings = await bridge.postMessage({
-      action: "migrateDrawings", interval, drawings: mergeLegacyDrawings(stored.legacyDrawings)
+    const drawings = mergeLegacyDrawings(stored.legacyDrawings);
+    stored.drawings = await bridge.postMessage({ action: "migrateDrawings", interval, drawings }).catch(() => {
+      console.warn("KLineChart drawing migration failed");
+      return drawings;
     });
   }
-  return {
-    visibility: stored.visibility,
-    indicators: stored.indicators ? JSON.parse(stored.indicators) : [
-      { name: "MA", main: true }, { name: "VOL", main: false }
-    ],
-    drawings: Object.values(stored.drawings ?? {}).map(json => JSON.parse(json))
-  };
+  const items = stored.indicators == null ? null : parseLayoutValue(stored.indicators);
+  const indicators = Array.isArray(items) ? items.filter(validIndicator) : [];
+  // 사용자가 모두 해제한 빈 배열과 복구할 수 없는 설정을 구분한다.
+  const needsIndicatorBackup = stored.indicators != null && (!Array.isArray(items) || indicators.length !== items.length);
+  if (!Array.isArray(items) || (items.length && !indicators.length)) {
+    indicators.push({ name: "MA", main: true }, { name: "VOL", main: false });
+  }
+  const drawings = [];
+  for (const [id, json] of Object.entries(stored.drawings ?? {})) {
+    const drawing = parseLayoutValue(json);
+    if (drawing?.id === id && validDrawing(drawing)) drawings.push(drawing);
+  }
+  return { visibility: stored.visibility, needsIndicatorBackup, indicators, drawings };
 }
 
 // 9.8 엔진은 조회 범위 밖의 시각을 양 끝 봉에 붙인다. 과거 봉 추가 시에도 원래 시각으로 다시 배치한다.
@@ -127,6 +173,7 @@ function bindDrawingTimeScale(engine, interval) {
 
 function restoreChartLayout(engine, layout, interval) {
   bindDrawingTimeScale(engine, interval);
+  let needsIndicatorBackup = layout.needsIndicatorBackup;
   const candlePane = "candle_pane";
   // 주 지표와 보조 지표에 같은 이름이 있어도 편집값은 서로 독립적이다.
   const key = (name, main) => (main ? "main:" : "sub:") + name;
@@ -137,7 +184,13 @@ function restoreChartLayout(engine, layout, interval) {
     for (const { name } of indicators.values()) {
       if (pane !== candlePane) paneForIndicator.set(name, pane);
       const saved = savedIndicator(name, pane === candlePane);
-      if (saved) engine.overrideIndicator(indicatorOptions(engine, saved), pane);
+      if (!saved) continue;
+      try {
+        engine.overrideIndicator(indicatorOptions(engine, saved), pane);
+      } catch {
+        needsIndicatorBackup = true;
+        console.warn("KLineChart indicator restore failed");
+      }
     }
   }
 
@@ -189,7 +242,13 @@ function restoreChartLayout(engine, layout, interval) {
     const indicators = JSON.stringify(getIndicators());
     const drawings = getDrawings();
     const changed = {};
-    if (indicators !== lastSaved.indicators) changed.indicators = indicators;
+    if (indicators !== lastSaved.indicators) {
+      changed.indicators = indicators;
+      if (needsIndicatorBackup) {
+        changed.backupIndicators = true;
+        needsIndicatorBackup = false;
+      }
+    }
     const edits = new Map();
     for (const [id, json] of drawings) {
       if (json !== lastSaved.drawings.get(id)) edits.set(id, json);
@@ -204,6 +263,7 @@ function restoreChartLayout(engine, layout, interval) {
       lastSaved.drawings = drawings;
       window.webkit.messageHandlers.tradeChart.postMessage({ action: "save", interval, ...changed })
         .catch(error => {
+          if (changed.backupIndicators) needsIndicatorBackup = true;
           if (lastSaved.indicators === changed.indicators) delete lastSaved.indicators;
           if (lastSaved.drawings === drawings) lastSaved.drawings = previous;
           console.error("Chart layout save failed", error);
@@ -225,8 +285,12 @@ function restoreChartLayout(engine, layout, interval) {
   for (const drawing of layout.drawings) {
     const { indicator, ...options } = drawing;
     const pane = indicator ? paneForIndicator.get(indicator) : candlePane;
-    if (pane) createOverlay(trackDrawing(options), pane);
-    else hiddenDrawings.set(drawing.id, JSON.stringify(drawing));
+    try {
+      if (pane) createOverlay(trackDrawing(options), pane);
+      else hiddenDrawings.set(drawing.id, JSON.stringify(drawing));
+    } catch {
+      console.warn("KLineChart drawing restore failed");
+    }
   }
   lastSaved.indicators = JSON.stringify(getIndicators());
   lastSaved.drawings = getDrawings();

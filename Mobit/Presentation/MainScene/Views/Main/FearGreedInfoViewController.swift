@@ -18,13 +18,13 @@ final class FearGreedInfoViewController: UIViewController {
   private let contentStack = UIStackView().then {
     $0.axis = .vertical
     $0.alignment = .fill
-    $0.spacing = 16
+    $0.spacing = MobitLayout.itemSpacing
   }
 
   private let closeButton = UIButton(type: .system).then {
     $0.setImage(UIImage(systemName: "xmark"), for: .normal)
     $0.tintColor = .mobitColors(.textTertiary)
-    $0.accessibilityLabel = "닫기"
+    $0.accessibilityLabel = FuturesText.text("settings_close")
   }
 
   // 시트를 열 때 메인의 최근 지수를 확인하고 필요한 경우 조회한다.
@@ -53,9 +53,9 @@ final class FearGreedInfoViewController: UIViewController {
     scrollView.addSubview(contentStack)
 
     closeButton.snp.makeConstraints { make in
-      make.top.equalTo(view.safeAreaLayoutGuide).offset(12)
-      make.trailing.equalToSuperview().inset(16)
-      make.width.height.equalTo(28)
+      make.top.equalTo(view.safeAreaLayoutGuide).offset(4)
+      make.trailing.equalTo(view.safeAreaLayoutGuide).inset(MobitLayout.itemSpacing)
+      make.width.height.equalTo(MobitLayout.minimumTouchSize)
     }
     scrollView.snp.makeConstraints { make in
       make.top.equalTo(closeButton.snp.bottom).offset(4)
@@ -63,8 +63,8 @@ final class FearGreedInfoViewController: UIViewController {
     }
     contentStack.snp.makeConstraints { make in
       make.top.bottom.equalToSuperview().inset(4)
-      make.leading.trailing.equalToSuperview().inset(20)
-      make.width.equalTo(scrollView.frameLayoutGuide).offset(-40)
+      make.leading.trailing.equalToSuperview().inset(MobitLayout.contentInset)
+      make.width.equalTo(scrollView.frameLayoutGuide).offset(-2 * MobitLayout.contentInset)
     }
 
     bindIndexCard()
@@ -75,9 +75,11 @@ final class FearGreedInfoViewController: UIViewController {
       + "숫자가 낮을수록 공포(불안), 높을수록 탐욕(과열)에 가깝습니다."
     ))
 
+    separateNextSection()
     contentStack.addArrangedSubview(makeSectionLabel("단계별 의미"))
     FearGreedLevel.allCases.forEach { contentStack.addArrangedSubview(makeLegendRow(level: $0)) }
 
+    separateNextSection()
     contentStack.addArrangedSubview(makeSectionLabel("어떻게 활용하나요?"))
     contentStack.addArrangedSubview(makeBodyLabel(
       "군중이 극단적 공포일 때가 오히려 저점 매수 기회로, 극단적 탐욕일 때가 조정 신호로 해석되기도 합니다. "
@@ -85,6 +87,12 @@ final class FearGreedInfoViewController: UIViewController {
     ))
 
     contentStack.addArrangedSubview(makeCaptionLabel("데이터 제공: CoinMarketCap"))
+  }
+
+  private func separateNextSection() {
+    if let lastItem = contentStack.arrangedSubviews.last {
+      contentStack.setCustomSpacing(MobitLayout.sectionSpacing, after: lastItem)
+    }
   }
 
   private func bindIndexCard() {
@@ -95,6 +103,8 @@ final class FearGreedInfoViewController: UIViewController {
     gauge.setInfoButtonHidden(true)
     contentStack.addArrangedSubview(gauge)
     contentStack.addArrangedSubview(errorLabel)
+    contentStack.setCustomSpacing(MobitLayout.sectionSpacing, after: gauge)
+    contentStack.setCustomSpacing(MobitLayout.sectionSpacing, after: errorLabel)
     // 숨겨진 스택 뷰의 높이 제약과 충돌하지 않게 한다.
     gauge.snp.makeConstraints { $0.height.equalTo(88).priority(999) }
 

@@ -58,10 +58,20 @@ class NewsViewController: MobitBaseViewController, WKNavigationDelegate {
 	  webView.reload()
   }
 
-  // WKNavigationDelegate
+  // 실패하거나 웹 프로세스가 종료되면 완료 콜백이 오지 않는다.
   func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-	  if refreshControl.isRefreshing {
-		  refreshControl.endRefreshing()
-	  }
+    refreshControl.endRefreshing()
+  }
+
+  func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+    refreshControl.endRefreshing()
+  }
+
+  func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+    refreshControl.endRefreshing()
+  }
+
+  func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+    refreshControl.endRefreshing()
   }
 }

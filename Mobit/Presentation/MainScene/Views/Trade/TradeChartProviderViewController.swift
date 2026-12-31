@@ -35,14 +35,15 @@ final class TradeChartProviderViewController: UIViewController {
 
   override func viewDidLoad() {
     super.viewDidLoad()
-    view.backgroundColor = sheetColor("#FFFFFF", "#1E222B")
+    view.backgroundColor = .mobitColors(.backgroundPrimary)
     // 가로 화면이나 큰 글자에서도 마지막 선택지까지 접근할 수 있게 한다.
     let scroll = UIScrollView()
     view.addSubview(scroll)
     scroll.snp.makeConstraints { $0.edges.equalTo(view.safeAreaLayoutGuide) }
     content.axis = .vertical
+    content.spacing = 6
     content.isLayoutMarginsRelativeArrangement = true
-    content.directionalLayoutMargins = .init(top: 26, leading: 20, bottom: 6, trailing: 20)
+    content.directionalLayoutMargins = .init(top: 20, leading: 20, bottom: 12, trailing: 20)
     scroll.addSubview(content)
     content.snp.makeConstraints {
       $0.edges.equalTo(scroll.contentLayoutGuide)
@@ -50,90 +51,156 @@ final class TradeChartProviderViewController: UIViewController {
     }
 
     // 제목이 길어져도 닫기 버튼의 터치 영역을 유지한다.
-    let title = UILabel()
-    title.text = FuturesText.text("chart_provider_title")
-    title.font = UIFontMetrics(forTextStyle: .headline).scaledFont(for: .systemFont(ofSize: 18, weight: .bold))
-    title.textColor = sheetColor("#111827", "#F3F4F6")
-    title.numberOfLines = 0
-    title.adjustsFontForContentSizeCategory = true
+    let title = makeLabel(
+      FuturesText.text("chart_provider_title"),
+      style: .title3,
+      weight: .bold,
+      color: .mobitColors(.tradeTextPrimary)
+    )
     title.accessibilityTraits = .header
+    title.setContentHuggingPriority(.defaultHigh, for: .horizontal)
     // 스와이프가 어려운 사용자도 선택을 바꾸지 않고 닫을 수 있다.
     let close = UIButton(type: .system)
     close.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14)), for: .normal)
-    close.tintColor = sheetColor("#64748B", "#9CA3AF")
+    close.tintColor = .mobitColors(.tradeTextSecondary)
     close.contentHorizontalAlignment = .trailing
     close.accessibilityLabel = FuturesText.text("settings_close")
     close.addAction(UIAction { [weak self] _ in self?.dismiss(animated: true) }, for: .touchUpInside)
     close.snp.makeConstraints { $0.size.equalTo(44) }
-    // 제목과 닫기 버튼을 한 행에 표시한다.
-    let header = UIStackView(arrangedSubviews: [title, close])
+    // 저장 범위 안내는 차트 종류와 관계없이 제목 옆에서 연다.
+    let header = UIStackView(arrangedSubviews: [title, makeStorageHelpButton(), UIView(), close])
     header.alignment = .center
     content.addArrangedSubview(header)
-    content.setCustomSpacing(2, after: header)
+    content.setCustomSpacing(16, after: header)
 
-    for provider in Provider.allCases {
-      // 마지막 항목과 저장 안내 사이에는 여백을 더 둔다.
-      let button = makeButton(for: provider)
-      content.addArrangedSubview(button)
-      // 행과 안내 영역의 구분선을 같은 폭으로 맞춘다.
-      let divider = UIView()
-      divider.backgroundColor = sheetColor("#EEF2F6", "#262A34")
-      divider.snp.makeConstraints { $0.height.equalTo(1) }
-      content.addArrangedSubview(divider)
-      if provider == Provider.allCases.last {
-        content.setCustomSpacing(12, after: button)
-        content.setCustomSpacing(12, after: divider)
-      }
+    addSection("chart_group_local", providers: [.funnest, .klineChart])
+    // 같은 기능을 지원하는 차트끼리는 여백으로, 외부 차트와는 선으로 구분한다.
+    let divider = UIView()
+    divider.backgroundColor = .mobitColors(.tradeSeparator)
+    divider.snp.makeConstraints { $0.height.equalTo(1 / max(1, traitCollection.displayScale)) }
+    content.addArrangedSubview(divider)
+    content.setCustomSpacing(20, after: divider)
+    addSection("chart_group_external", providers: [.tradingView])
+  }
+
+  private func addSection(_ titleKey: String, providers: [Provider]) {
+    // 직접 항목을 탐색할 때도 같은 그룹 이름을 읽어 준다.
+    let group = FuturesText.text(titleKey)
+    // 거래 표시와 자동 저장 여부는 그룹마다 한 번만 안내한다.
+    let heading = makeLabel(
+      group,
+      style: .footnote,
+      weight: .medium,
+      color: .mobitColors(.tradeTextSecondary)
+    )
+    heading.accessibilityTraits = .header
+    content.addArrangedSubview(heading)
+    content.setCustomSpacing(4, after: heading)
+    for provider in providers {
+      content.addArrangedSubview(makeButton(for: provider, group: group))
     }
-    // 차트 변경 후에도 이전 작도가 사라지지 않는다는 점을 안내한다.
-    let note = UILabel()
-    note.font = .preferredFont(forTextStyle: .caption1)
-    note.adjustsFontForContentSizeCategory = true
-    note.numberOfLines = 0
-    note.textColor = sheetColor("#94A3B8", "#6B7280")
-    note.text = FuturesText.text("chart_storage_note")
-    content.addArrangedSubview(note)
   }
 
-  private func sheetColor(_ light: String, _ dark: String) -> UIColor {
-    UIColor { traits in UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light) }
+  private func makeStorageHelpButton() -> UIButton {
+    // 작은 아이콘도 닫기 버튼과 같은 터치 영역을 확보한다.
+    let button = UIButton(type: .system)
+    button.setImage(
+      UIImage(systemName: "info.circle", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14)),
+      for: .normal
+    )
+    button.tintColor = .mobitColors(.tradeTextSecondary)
+    button.accessibilityIdentifier = "chart.storageHelp"
+    button.accessibilityLabel = FuturesText.text("chart_settings_info_title")
+    button.snp.makeConstraints { $0.size.equalTo(44) }
+    button.addAction(UIAction { [weak self] _ in
+      self?.show(
+        alertType: .onlyConfirm,
+        title: FuturesText.text("chart_settings_info_title"),
+        content: FuturesText.text("chart_settings_info_message"),
+        callBack: nil
+      )
+    }, for: .touchUpInside)
+    return button
   }
 
-  private func makeButton(for provider: Provider) -> UIButton {
-    // 선택한 차트의 이름과 체크 표시만 강조한다.
+  private func makeLabel(
+    _ text: String,
+    style: UIFont.TextStyle,
+    weight: UIFont.Weight = .regular,
+    color: UIColor
+  ) -> UILabel {
+    // 글자 크기를 확대해도 제목과 설명이 줄바꿈되도록 한다.
+    let label = UILabel()
+    label.text = text
+    label.numberOfLines = 0
+    label.adjustsFontForContentSizeCategory = true
+    label.textColor = color
+    // 기본 크기를 기준으로 한 번만 확대 배율을 적용한다.
+    let size = UIFont.preferredFont(forTextStyle: style, compatibleWith: .init(preferredContentSizeCategory: .large)).pointSize
+    label.font = UIFontMetrics(forTextStyle: style).scaledFont(for: .systemFont(ofSize: size, weight: weight))
+    return label
+  }
+
+  private func makeButton(for provider: Provider, group: String) -> UIButton {
+    // 추천과 현재 선택은 별개로 표시한다.
     let current = provider == selected
-    // 차트 이름은 설명보다 한 단계 크게 표시한다.
-    var title = AttributedString(provider.title)
-    title.font = UIFontMetrics(forTextStyle: .subheadline).scaledFont(for: .systemFont(ofSize: 15, weight: .bold))
-    // 부제는 선택 상태와 무관하게 동일한 대비로 보여준다.
-    var detail = AttributedString(FuturesText.text("chart_detail_" + provider.rawValue))
-    detail.font = .preferredFont(forTextStyle: .footnote)
-    detail.foregroundColor = sheetColor("#64748B", "#9CA3AF")
-    // 행 전체를 하나의 접근성 버튼으로 제공한다.
-    var config = UIButton.Configuration.plain()
-    config.attributedTitle = title
-    config.attributedSubtitle = detail
-    config.titleAlignment = .leading
-    config.titleLineBreakMode = .byWordWrapping
-    config.subtitleLineBreakMode = .byWordWrapping
-    config.titlePadding = 4
-    config.baseForegroundColor = current ? sheetColor("#124170", "#60A5FA") : sheetColor("#111827", "#F9FAFB")
-    config.contentInsets = .init(top: 15, leading: 0, bottom: 15, trailing: 0)
-    if current {
-      config.imagePlacement = .trailing
-      config.imagePadding = 16
-      config.image = UIImage(systemName: "checkmark")
-      config.preferredSymbolConfigurationForImage = .init(pointSize: 16, weight: .semibold)
+    // 추천 문구와 차트 이름은 선택이 바뀌어도 같은 자리에 둔다.
+    let title = makeLabel(
+      provider.title,
+      style: .callout,
+      weight: .semibold,
+      color: .mobitColors(.tradeTextPrimary)
+    )
+    title.setContentCompressionResistancePriority(.init(751), for: .horizontal)
+    title.lineBreakMode = .byCharWrapping
+    // 이름이 짧아도 추천 문구가 바로 옆에 붙도록 한다.
+    let heading = UIStackView(arrangedSubviews: [title])
+    heading.alignment = .center
+    heading.spacing = 8
+    // 추천은 현재 선택과 구분해 보조 문구로만 표시한다.
+    let recommendation = provider == .funnest ? FuturesText.text("settings_palette_recommended") : nil
+    if let recommendation {
+      heading.addArrangedSubview(makeLabel(
+        recommendation,
+        style: .caption1,
+        weight: .medium,
+        color: .mobitColors(.tradeTextSecondary)
+      ))
     }
-
-    // 같은 항목을 다시 선택해도 웹뷰를 다시 로드하지 않는다.
-    let button = UIButton(configuration: config)
-    button.contentHorizontalAlignment = current ? .fill : .leading
-    button.titleLabel?.adjustsFontForContentSizeCategory = true
-    button.subtitleLabel?.adjustsFontForContentSizeCategory = true
+    heading.addArrangedSubview(UIView())
+    // 차트별로 선택에 필요한 차이만 한 줄씩 안내한다.
+    let detail = makeLabel(
+      FuturesText.text("chart_detail_" + provider.rawValue),
+      style: .subheadline,
+      color: .mobitColors(.tradeTextSecondary)
+    )
+    // 선택을 바꿔도 설명의 줄바꿈 위치를 유지한다.
+    let labels = UIStackView(arrangedSubviews: [heading, detail])
+    labels.axis = .vertical
+    labels.spacing = 4
+    // 선택 표시를 이름과 설명의 가운데에 맞춘다.
+    let check = UIImageView(image: UIImage(systemName: "checkmark"))
+    check.preferredSymbolConfiguration = .init(pointSize: 17, weight: .semibold)
+    check.tintColor = .mobitColors(.accentPrimary)
+    check.alpha = current ? 1 : 0
+    check.setContentCompressionResistancePriority(.required, for: .horizontal)
+    check.setContentHuggingPriority(.required, for: .horizontal)
+    // 모든 행에서 체크 표시 영역까지 탭할 수 있다.
+    let stack = UIStackView(arrangedSubviews: [labels, check])
+    stack.alignment = .center
+    stack.spacing = 12
+    stack.isUserInteractionEnabled = false
+    // 행 전체를 하나의 접근성 버튼으로 제공한다.
+    let button = UIButton(type: .custom)
+    button.addSubview(stack)
+    stack.snp.makeConstraints {
+      $0.leading.trailing.equalToSuperview()
+      $0.top.bottom.equalToSuperview().inset(13)
+    }
+    button.configurationUpdateHandler = { button in button.alpha = button.isHighlighted ? 0.6 : 1 }
     button.accessibilityIdentifier = "chart.provider." + provider.rawValue
-    button.accessibilityLabel = String(title.characters)
-    button.accessibilityValue = String(detail.characters)
+    button.accessibilityLabel = [provider.title, recommendation].compactMap { $0 }.joined(separator: ", ")
+    button.accessibilityValue = [group, detail.text].compactMap { $0 }.joined(separator: ". ")
     if current { button.accessibilityTraits.insert(.selected) }
     button.addAction(UIAction { [weak self] _ in
       guard let self, !self.isBeingDismissed else { return }

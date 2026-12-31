@@ -54,8 +54,6 @@ final class InvestmentChargeButton: UIButton {
       return updated
     }
     style.background.backgroundColor = fillColor.withAlphaComponent(isEnabled ? (isHighlighted ? 0.86 : 1) : 0.45)
-    style.background.strokeWidth = 1
-    style.background.strokeColor = foregroundColor.withAlphaComponent(traitCollection.userInterfaceStyle == .dark ? 0.3 : 0.08)
     configuration = style
     titleLabel?.numberOfLines = 1
     backgroundColor = .clear

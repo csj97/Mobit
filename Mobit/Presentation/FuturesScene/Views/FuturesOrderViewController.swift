@@ -93,7 +93,7 @@ final class FuturesOrderViewController: MobitBaseViewController {
 	availableRow.spacing = 8
 	let leverageRow = UIStackView(arrangedSubviews: [leverageLabel, leverageControl])
 	leverageRow.axis = .vertical
-	leverageRow.spacing = 6
+	leverageRow.spacing = MobitLayout.itemSpacing
 	leverageRow.alignment = .fill
 	let percentages = UIStackView()
 	percentages.distribution = .fillEqually
@@ -124,7 +124,7 @@ final class FuturesOrderViewController: MobitBaseViewController {
 	  }
 	  button.configuration = configuration
 	  button.accessibilityIdentifier = "futuresOrderPercent\(percent)"
-	  button.snp.makeConstraints { $0.height.greaterThanOrEqualTo(32) }
+	  button.snp.makeConstraints { $0.height.greaterThanOrEqualTo(MobitLayout.minimumTouchSize) }
 	  button.addAction(
 		UIAction { [weak self] _ in
 		  guard let self, marginTextField.isEnabled,

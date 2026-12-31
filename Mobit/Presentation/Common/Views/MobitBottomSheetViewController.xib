@@ -57,11 +57,11 @@
                     <color key="backgroundColor" name="surface_elevated"/>
                     <constraints>
                         <constraint firstItem="TTG-GM-gU9" firstAttribute="top" secondItem="WmI-CI-Y2d" secondAttribute="top" constant="16" id="4cX-L6-8nk"/>
-                        <constraint firstAttribute="trailing" secondItem="TTG-GM-gU9" secondAttribute="trailing" constant="14" id="4iW-vJ-V59"/>
-                        <constraint firstItem="TTG-GM-gU9" firstAttribute="leading" secondItem="WmI-CI-Y2d" secondAttribute="leading" constant="14" id="57w-ON-Mwk"/>
+                        <constraint firstAttribute="trailing" secondItem="TTG-GM-gU9" secondAttribute="trailing" constant="16" id="4iW-vJ-V59"/>
+                        <constraint firstItem="TTG-GM-gU9" firstAttribute="leading" secondItem="WmI-CI-Y2d" secondAttribute="leading" constant="16" id="57w-ON-Mwk"/>
                         <constraint firstItem="8H3-Qb-aMV" firstAttribute="top" secondItem="TTG-GM-gU9" secondAttribute="bottom" constant="12" id="X8e-I7-b24"/>
-                        <constraint firstItem="8H3-Qb-aMV" firstAttribute="leading" secondItem="WmI-CI-Y2d" secondAttribute="leading" constant="14" id="hvz-Gk-AH2"/>
-                        <constraint firstAttribute="trailing" secondItem="8H3-Qb-aMV" secondAttribute="trailing" constant="14" id="jJ2-k6-omK"/>
+                        <constraint firstItem="8H3-Qb-aMV" firstAttribute="leading" secondItem="WmI-CI-Y2d" secondAttribute="leading" constant="16" id="hvz-Gk-AH2"/>
+                        <constraint firstAttribute="trailing" secondItem="8H3-Qb-aMV" secondAttribute="trailing" constant="16" id="jJ2-k6-omK"/>
                         <constraint firstAttribute="bottom" secondItem="8H3-Qb-aMV" secondAttribute="bottom" constant="32" id="uL9-KW-zrH"/>
                     </constraints>
                 </view>

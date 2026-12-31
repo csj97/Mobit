@@ -9,6 +9,14 @@ import Foundation
 import UIKit
 
 extension UIColor {
+  static func mobitColors(_ name: MobitColors, light: UIColor) -> UIColor {
+    // 화면별 라이트 색상은 유지하고 다크 모드만 공통 팔레트를 따른다.
+    let dark = mobitColors(name)
+    return UIColor { traits in
+      (traits.userInterfaceStyle == .dark ? dark : light).resolvedColor(with: traits)
+    }
+  }
+
   static func mobitColors(_ mobitColorName: MobitColors) -> UIColor {
     switch mobitColorName {
 	case .backgroundPrimary:
@@ -27,14 +35,8 @@ extension UIColor {
 	  return UIColor(named: "text_tertiary")!
 	case .accentPrimary:
 	  return UIColor(named: "accent_primary")!
-	case .accentButton:
+	case .accentButton, .accountAction:
 	  return UIColor(named: "primary_blue")!
-	case .accountAction:
-	  return UIColor { traits in
-		traits.userInterfaceStyle == .dark
-		  ? UIColor(hex: "#1E50FF")
-		  : UIColor.mobitColors(.accentButton).resolvedColor(with: traits)
-	  }
 	case .chartBackground:
 	  return UIColor(named: "chart_background")!
 	case .chartGrid:

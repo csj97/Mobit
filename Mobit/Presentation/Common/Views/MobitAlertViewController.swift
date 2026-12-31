@@ -217,17 +217,17 @@ class MobitAlertViewController: UIViewController {
   }
 
   private func applyButtonStyle(_ button: UIButton) {
-    // 기존 알림의 primary 토큰을 유지하고 밝은 다크 모드 accent에는 어두운 글자를 사용한다.
+    // 취소 버튼의 배경과 문구는 현재 테마에 맞춘다.
     let darkAppearance = traitCollection.userInterfaceStyle == .dark
     // 확인과 취소의 강조 수준만 분리하며 기존 액션과 문구는 유지한다.
     let primaryAction = button === confirmButton
     // 배경 토큰에 맞춰 버튼 제목의 명암 대비를 유지한다.
     let foregroundColor: UIColor = primaryAction
-      ? (darkAppearance ? .mobitColors(.backgroundPrimary) : .white)
+      ? .white
       : (darkAppearance ? .mobitColors(.textSecondary) : UIColor(hex: "#4A4455"))
     // 취소 버튼은 시안의 옅은 배경을 사용하고 다크 모드에서는 기존 표면색을 따른다.
     let backgroundColor: UIColor = primaryAction
-      ? .mobitColors(.accentPrimary)
+      ? .mobitColors(.accentButton)
       : (darkAppearance ? .mobitColors(.surfacePrimary) : UIColor(hex: settlementDetails == nil ? "#EFF4FF" : "#F1F2F4"))
     // 상태 갱신마다 기준 글꼴에서 확대해 중복 스케일링을 피한다.
     let font = UIFontMetrics(forTextStyle: .callout).scaledFont(

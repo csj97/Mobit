@@ -39,7 +39,7 @@ final class TradeChartView: UIView {
   private var exchange: Exchange = .upbit
   // 아직 차트를 선택한 적이 없으면 현재 기본 차트를 연다.
   var selectedProvider: UserDataManager.TradingViewChartSettings.Provider {
-    chartSettings.chartProvider ?? .tradingView
+    chartSettings.chartProvider ?? .funnest
   }
   // 이 거래 화면의 현물 원장 또는 선물 계좌만 구독한다.
   private var portfolio: TradeChartPortfolio?
@@ -290,6 +290,10 @@ final class TradeChartView: UIView {
       "retry": FuturesText.text("data_retry")
     ]
     if selectedProvider != .tradingView {
+      settings["refreshLabels"] = [
+        "delayed": "chart_refresh_delayed", "retrying": "chart_refresh_retrying",
+        "failed": "chart_refresh_failed", "last": "chart_refresh_last", "retry": "chart_refresh_retry"
+      ].mapValues(FuturesText.text)
       if let portfolio {
         settings["futures"] = portfolio.isFutures
         settings["labels"] = TradeChartPortfolio.labels
@@ -814,6 +818,10 @@ private struct KLineChartLayout {
         UserDefaults.standard.set(visibility, forKey: visibilityKey)
       }
       if let indicators = body["indicators"] as? String {
+        // 복구된 목록을 처음 수정할 때만 손상된 원본을 별도 보존한다.
+        if body["backupIndicators"] as? Bool == true, let loadedIndicators {
+          UserDefaults.standard.set(loadedIndicators, forKey: indicatorKey + ".backup")
+        }
         loadedIndicators = indicators
         UserDefaults.standard.set(indicators, forKey: indicatorKey)
       }

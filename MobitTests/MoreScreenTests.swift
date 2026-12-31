@@ -467,6 +467,21 @@ final class MoreScreenTests: XCTestCase {
     let notice = try XCTUnwrap(find(dialog.view, PushCategory.announcement.rawValue) as? UISwitch)
     // OS 권한과 저장된 개별 선택이 실제 스위치에도 반영되는지 확인한다.
     let holding = try XCTUnwrap(find(dialog.view, "holdingAlerts") as? UISwitch)
+    // 알림 설정의 모든 스위치와 확인 버튼은 같은 선택색을 사용한다.
+    let confirm = try XCTUnwrap(find(dialog.view, "pushSettings.confirm") as? UIButton)
+    for style in [UIUserInterfaceStyle.light, .dark] {
+      // 실제 기기의 테마와 무관하게 각 모드의 색상을 비교한다.
+      let traits = UITraitCollection(userInterfaceStyle: style)
+      // 기존 라이트 모드의 짙은 남색은 그대로 유지한다.
+      let expected = style == .dark ? UIColor.mobitColors(.accentButton) : UIColor(hex: "#0B1C30")
+      for toggle in [price, notice, holding] {
+        XCTAssertEqual(toggle.onTintColor?.resolvedColor(with: traits), expected.resolvedColor(with: traits))
+      }
+      XCTAssertEqual(
+        confirm.configuration?.baseBackgroundColor?.resolvedColor(with: traits),
+        expected.resolvedColor(with: traits)
+      )
+    }
     dialog.render(permission: .authorized, holdingFailure: nil, topicFailures: [:], changingTopics: [])
     XCTAssertTrue(holding.isOn)
     XCTAssertTrue(error.isHidden)
@@ -844,6 +859,21 @@ final class MoreScreenTests: XCTestCase {
         waitUntil(timeout: 8) { controller.presentedViewController != nil && controller.presentedViewController?.isBeingPresented == false }
         // 실제 표시한 화면에 글자 크기와 레이아웃 검증을 적용한다.
         let settings = try XCTUnwrap(controller.presentedViewController)
+        // 두 테마에서 켜진 스위치와 적용 버튼의 채움색이 일치해야 한다.
+        let priceTint = try XCTUnwrap(find(settings.view, "settings.priceTint") as? UISwitch)
+        // 시트가 열린 상태에서만 켜진 모습을 캡처한다.
+        priceTint.setOn(true, animated: false)
+        // 흰색 제목을 사용하는 하단 적용 버튼이다.
+        let applyButton = try XCTUnwrap(find(settings.view, "settings.apply") as? UIButton)
+        // 라이트 모드는 기존 파랑, 다크 모드는 현물·선물과 같은 채움색이다.
+        let expectedFill = style == .dark ? UIColor.mobitColors(.accountAction) : UIColor(hex: "#2563EB")
+        // 저장된 테마와 무관하게 각 동적 색상의 결과를 비교한다.
+        let traits = UITraitCollection(userInterfaceStyle: style)
+        XCTAssertEqual(priceTint.onTintColor?.resolvedColor(with: traits), expectedFill.resolvedColor(with: traits))
+        XCTAssertEqual(
+          applyButton.configuration?.baseBackgroundColor?.resolvedColor(with: traits),
+          expectedFill.resolvedColor(with: traits)
+        )
         // 시스템 시트가 표시와 확장·닫기 동작을 담당해야 한다.
         let sheet = try XCTUnwrap(settings.sheetPresentationController)
         XCTAssertEqual(settings.modalPresentationStyle, .pageSheet)

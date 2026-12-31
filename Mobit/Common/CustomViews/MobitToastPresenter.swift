@@ -158,7 +158,7 @@ private final class MobitToastView: UIView {
     messageLabel.setContentCompressionResistancePriority(.required, for: .vertical)
     addSubview(messageLabel)
     messageLabel.translatesAutoresizingMaskIntoConstraints = false
-    // 상단은 가볍게, 하단은 넉넉한 캡슐 여백으로 구분한다.
+    // 하단 토스트는 상단보다 안쪽 여백을 넉넉하게 둔다.
     let padding = position == .top ? UIEdgeInsets(top: 12, left: 16, bottom: 12, right: 16)
       : UIEdgeInsets(top: 14, left: 20, bottom: 14, right: 20)
     NSLayoutConstraint.activate([
@@ -171,6 +171,7 @@ private final class MobitToastView: UIView {
     let swipe = UISwipeGestureRecognizer(target: self, action: #selector(requestDismiss))
     swipe.direction = position == .top ? .up : .down
     addGestureRecognizer(swipe)
+    layer.cornerRadius = 8
     layer.shadowColor = UIColor.black.cgColor
     layer.shadowOffset = CGSize(width: 0, height: 4)
     layer.shadowRadius = 12
@@ -183,7 +184,6 @@ private final class MobitToastView: UIView {
 
   override func layoutSubviews() {
     super.layoutSubviews()
-    layer.cornerRadius = bounds.height / 2
     layer.shadowPath = UIBezierPath(roundedRect: bounds, cornerRadius: layer.cornerRadius).cgPath
   }
 

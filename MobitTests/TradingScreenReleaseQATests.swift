@@ -1,11 +1,226 @@
 import XCTest
 import UIKit
+import WebKit
 import ReactorKit
 import RxSwift
 import SkeletonView
 @testable import Mobit
 
 final class TradingScreenReleaseQATests: XCTestCase {
+  @MainActor
+  func testMarketUpdatesAfterWindowRemovalShowLatestQuoteOnReturn() throws {
+    // 시세 수신과 화면 이탈 순서를 고정한다.
+    let market = MainReactor(
+      mainUseCase: ReleaseQAPendingMarketsUseCase(response: .never()),
+      tickerSocketService: ReleaseQAQuietTickerSocket()
+    )
+    market.isStubEnabled = true
+    // 실제 거래소 목록을 화면에 붙였다가 분리한다.
+    let main = MainViewController(reactor: market, networkAvailability: .empty())
+    // 실제 셀 높이를 측정할 수 있는 화면 크기다.
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+    window.rootViewController = main
+    window.isHidden = false
+    defer {
+      window.isHidden = true
+      window.rootViewController = nil
+    }
+    window.layoutIfNeeded()
+    // 메인 큐에 예약된 최초 빈 목록 갱신을 먼저 마친다.
+    let ready = expectation(description: "Initial market snapshot")
+    DispatchQueue.main.async { ready.fulfill() }
+    wait(for: [ready], timeout: 2)
+    // 최초 표시와 복귀 후 셀 가격을 비교할 수 있도록 시세 필드를 채운다.
+    var quote = CryptoCellInfo(
+      cryptoName: "비트코인",
+      market: "BTC/KRW",
+      tradePrice: 100,
+      signedChangeRate: 0,
+      change: "EVEN",
+      accTradePrice24h: 1_000_000
+    )
+    main.updateDisplayedRows([quote])
+    main.tableView.layoutIfNeeded()
+    // 창에서 분리되기 직전까지 표시했던 첫 행이다.
+    let first = IndexPath(row: 0, section: 0)
+    // 같은 종목의 시세만 바뀌어도 분리된 셀은 건드리지 않는다.
+    let original = try XCTUnwrap(main.tableView.cellForRow(at: first) as? MainCryptoTableViewCell)
+    XCTAssertEqual(original.cryptoPrice.text, "100")
+    window.rootViewController = nil
+    XCTAssertNil(main.tableView.window)
+    quote.tradePrice = 110
+    main.updateDisplayedRows([quote])
+    XCTAssertEqual(main.displayedCrypto(at: first)?.tradePrice, 110)
+    XCTAssertEqual(original.cryptoPrice.text, "100")
+    // 탭 전환으로 행이 사라졌다가 다시 채워지는 상황을 재현한다.
+    main.updateDisplayedRows([])
+    XCTAssertEqual(main.dataSource?.snapshot().numberOfItems, 0)
+    quote.tradePrice = 210
+    main.updateDisplayedRows([quote])
+    XCTAssertEqual(main.displayedCrypto(at: first)?.tradePrice, 210)
+    window.rootViewController = main
+    window.layoutIfNeeded()
+    main.tableView.layoutIfNeeded()
+    // 화면 복귀 시 마지막으로 수신한 마켓과 현재가가 함께 보여야 한다.
+    let cell = try XCTUnwrap(main.tableView.cellForRow(at: first) as? MainCryptoTableViewCell)
+    XCTAssertEqual(main.displayedCrypto(at: first)?.market, "BTC/KRW")
+    XCTAssertEqual(cell.cryptoPrice.text, "210")
+  }
+
+  @MainActor
+  func testTopTabUnderlineFollowsLastTapAndResizing() throws {
+    // 창에 표시된 상태에서 연속 입력과 너비 변경을 검증한다.
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 200))
+    window.rootViewController = UIViewController()
+    window.isHidden = false
+    defer { window.isHidden = true }
+    // 트레이딩 화면과 동일하게 제목으로 탭을 만든다.
+    let tabs = MobitNeumorphicSegmentedControl(frame: CGRect(x: 0, y: 0, width: 393, height: 44))
+    tabs.segments = ["주문", "차트", "정보"]
+    window.rootViewController?.view.addSubview(tabs)
+    tabs.layoutIfNeeded()
+    // 전환마다 같은 밑줄이 움직여야 한다.
+    let underline = try XCTUnwrap(tabs.subviews.first { $0.accessibilityIdentifier == "tabs.underline" })
+    // 탭을 누를 때 전달되는 순서를 확인한다.
+    var changes = [Int]()
+    tabs.onSegmentChanged = { changes.append($0) }
+    // 탭 너비를 기준으로 밑줄의 도착 지점을 계산한다.
+    let width = tabs.bounds.width / CGFloat(tabs.segments.count)
+    for index in [0, 2, 0, 1] {
+      // 선택한 탭의 밑줄이 표시될 위치를 누른다.
+      let tapPoint = CGPoint(x: width * (CGFloat(index) + 0.5), y: underline.frame.midY)
+      // 밑줄이 버튼의 터치를 가리지 않는지도 확인한다.
+      let button = try XCTUnwrap(tabs.hitTest(tapPoint, with: nil) as? UIButton)
+      button.sendActions(for: .touchUpInside)
+      XCTAssertTrue(button.isSelected)
+      XCTAssertEqual(underline.frame.midX, tapPoint.x, accuracy: 0.5)
+      // 버튼의 기본 콘텐츠 양쪽에 6pt씩 남기고 터치 영역은 유지한다.
+      XCTAssertEqual(underline.bounds.width, button.intrinsicContentSize.width + 12, accuracy: 0.5)
+      XCTAssertLessThan(underline.bounds.width, width / 2)
+      XCTAssertEqual(button.bounds.width, width, accuracy: 0.5)
+    }
+    XCTAssertEqual(changes, [0, 2, 0, 1])
+    // 화면 너비가 달라져도 같은 제목의 밑줄 길이는 유지한다.
+    let titleUnderlineWidth = underline.bounds.width
+    tabs.frame.size.width = 320
+    tabs.layoutIfNeeded()
+    XCTAssertEqual(underline.frame.midX, tabs.bounds.midX, accuracy: 0.5)
+    XCTAssertEqual(underline.bounds.width, titleUnderlineWidth, accuracy: 0.5)
+    XCTAssertEqual(underline.frame.maxY, tabs.bounds.maxY, accuracy: 0.5)
+    tabs.segments = ["보유코인", "원화마켓", "BTC마켓", "즐겨찾기"]
+    tabs.selectedIndex = 2
+    tabs.layoutIfNeeded()
+    XCTAssertGreaterThan(underline.bounds.width, titleUnderlineWidth)
+    XCTAssertLessThan(underline.bounds.width, tabs.bounds.width / 4)
+    XCTAssertEqual(underline.frame.midX, tabs.bounds.width * 5 / 8, accuracy: 0.5)
+  }
+
+  @MainActor
+  func testCalculatorKeepsLongBalancesAndActionsReachableInShortViewport() throws {
+    // 작은 화면에서 키보드가 차지하고 남은 영역과 일반 화면을 비교한다.
+    let controller = UIViewController()
+    // 외부 시세나 사용자 보유분에 의존하지 않는 긴 표시값이다.
+    let calculator = TradeAverageCalcView.instanceFromNib(
+      holdingQuantity: 123456789012345,
+      holdingAverage: 987654321012345,
+      cryptoSymbol: "LONGTOKEN"
+    )
+    // 키보드 레이아웃 가이드는 표시 중인 창의 안전 영역에서 계산된다.
+    let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 280))
+    window.rootViewController = controller
+    window.makeKeyAndVisible()
+    defer { window.isHidden = true; window.rootViewController = nil }
+    controller.presentAverageCalcView(calculator, animated: false)
+    // 주문 화면의 스크롤과 별개로 계산기 자체에서 하단까지 이동해야 한다.
+    let scroll = try XCTUnwrap(calculator.superview as? UIScrollView)
+    calculator.newBuyQuantityTextField.text = "2"
+    calculator.newBuyPriceTextField.text = "100"
+    calculator.calcButton.sendActions(for: .touchUpInside)
+    for height: CGFloat in [280, 820, 280] {
+      window.frame.size.height = height
+      controller.view.frame = window.bounds
+      window.layoutIfNeeded()
+      XCTAssertFalse(calculator.hasAmbiguousLayout, "card=\(calculator.frame), viewport=\(scroll.frame)")
+      XCTAssertFalse(calculator.calcResultView.isHidden)
+      XCTAssertEqual(scroll.contentSize.width, scroll.bounds.width, accuracy: 1)
+      XCTAssertEqual(
+        scroll.contentSize.height > scroll.bounds.height + 1,
+        height == 280,
+        "card=\(calculator.frame), viewport=\(scroll.frame), content=\(scroll.contentSize)"
+      )
+      for label in [calculator.holdingQuantityLabel, calculator.holdingAverageLabel, calculator.averageResultLabel] {
+        // 긴 금액은 해당 행에서 줄바꿈되어야 한다.
+        let value = try XCTUnwrap(label)
+        XCTAssertGreaterThanOrEqual(
+          value.bounds.height + 1,
+          value.sizeThatFits(CGSize(width: value.bounds.width, height: .greatestFiniteMagnitude)).height
+        )
+      }
+      for control in [calculator.closeButton, calculator.newBuyQuantityTextField, calculator.newBuyPriceTextField, calculator.calcButton] as [UIControl?] {
+        // 닫기부터 계산까지 실제 터치할 영역 전체에 접근할 수 있어야 한다.
+        let target = try XCTUnwrap(control)
+        XCTAssertGreaterThanOrEqual(target.bounds.height, 44)
+        XCTAssertGreaterThanOrEqual(target.bounds.width, 44)
+        scroll.scrollRectToVisible(target.convert(target.bounds, to: scroll), animated: false)
+        XCTAssertTrue(scroll.bounds.insetBy(dx: -1, dy: -1).contains(target.convert(target.bounds, to: scroll)))
+      }
+    }
+  }
+
+  @MainActor
+  func testMarketInformationWrapsLongAmountsWithoutEmptyTagRow() throws {
+    // 태그가 없는 종목에서도 두 정보 카드가 같은 기준선에 맞아야 한다.
+    let information = TradeInformationView.instanceFromNib(reactor: makeTradeReactor())
+    information.marketNameLabel.text = "Long Market Name For Layout"
+    information.marketCapLabel.text = "123,456,789,012,345,678,901,234,567 원"
+    information.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+    information.layoutIfNeeded()
+    XCTAssertTrue(information.cryptoTagCollectionView.isHidden)
+    XCTAssertEqual(information.basicInfoView.frame.minX, information.priceInfoView.frame.minX, accuracy: 1)
+    XCTAssertEqual(information.basicInfoView.frame.width, 288, accuracy: 1)
+    // 값의 원문을 생략하지 않고 셀의 세로 크기가 늘어나는지 확인한다.
+    let amount = try XCTUnwrap(information.marketCapLabel)
+    XCTAssertGreaterThanOrEqual(
+      amount.bounds.height + 1,
+      amount.sizeThatFits(CGSize(width: amount.bounds.width, height: .greatestFiniteMagnitude)).height
+    )
+    XCTAssertGreaterThan(amount.bounds.height, amount.font.lineHeight + 1)
+  }
+
+  @MainActor
+  func testWebRefreshStopsOnFailureAndTermination() throws {
+    // 외부 사이트의 응답 없이 두 화면의 실제 새로고침 컨트롤을 검사한다.
+    for controller: UIViewController in [NewsViewController(), LeaderBoardViewController()] {
+      // 화면 밖의 UIRefreshControl은 새로고침 시작을 무시한다.
+      let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 568))
+      window.rootViewController = controller
+      window.makeKeyAndVisible()
+      defer { window.isHidden = true; window.rootViewController = nil }
+      window.layoutIfNeeded()
+      // 두 화면의 루트에 직접 연결된 WKWebView를 사용한다.
+      let webView = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? WKWebView }.first)
+      webView.stopLoading()
+      // 웹뷰가 보유한 실제 델리게이트로 각 종료 경로를 전달한다.
+      let delegate = try XCTUnwrap(webView.navigationDelegate)
+      // 초기 요청이 실패하거나 도중에 끊긴 경우를 재현한다.
+      let failure = URLError(.notConnectedToInternet)
+      // 매번 같은 표시가 다시 시작되고 종료되는지 확인한다.
+      let refresh = try XCTUnwrap(webView.scrollView.refreshControl)
+      refresh.beginRefreshing()
+      XCTAssertTrue(refresh.isRefreshing)
+      delegate.webView?(webView, didFailProvisionalNavigation: nil, withError: failure)
+      XCTAssertFalse(refresh.isRefreshing)
+      refresh.beginRefreshing()
+      XCTAssertTrue(refresh.isRefreshing)
+      delegate.webView?(webView, didFail: nil, withError: failure)
+      XCTAssertFalse(refresh.isRefreshing)
+      refresh.beginRefreshing()
+      XCTAssertTrue(refresh.isRefreshing)
+      delegate.webViewWebContentProcessDidTerminate?(webView)
+      XCTAssertFalse(refresh.isRefreshing)
+    }
+  }
+
   func testLaunchMarketListIsReusedOnceIncludingAnEarlyCompletion() {
     for completeBeforeOpening in [true, false] {
       // 요청 횟수와 인트로 종료 시점을 독립적으로 제어한다.
@@ -356,6 +571,7 @@ final class TradingScreenReleaseQATests: XCTestCase {
         }
         button.sendActions(for: .touchUpInside)
         XCTAssertEqual(main.selectedTab, tab)
+        XCTAssertTrue(button.isSelected)
         if market.currentState.isLoading && (tab == .krw || tab == .btc) {
           showSkeleton()
         } else {
@@ -947,6 +1163,22 @@ final class TradingScreenReleaseQATests: XCTestCase {
     XCTAssertNil(releasedAskView)
     // 실패 시 테스트가 만든 순환 참조를 끊어 뒤 테스트의 Rx 구독에 남기지 않는다.
     releasedOrderView?.dataSource = nil
+  }
+
+  @MainActor
+  func testSpotBuySelectionDefersLayoutBeforeWindowAttachment() throws {
+    // 매수 탭이 처음 선택될 때와 같이 창에 연결되지 않은 주문 화면을 구성한다.
+    let order = TradeOrderView.instanceFromNib(reactor: makeTradeReactor(market: "WAXP/KRW")) { _ in }
+    // 매수 화면 뒤에 숨겨진 거래내역도 강제 배치 대상이 되지 않아야 한다.
+    let history = try XCTUnwrap(order.historyView)
+    XCTAssertNil(history.window)
+    order.setNeedsLayout()
+    order.segmentedContainerStackView.setNeedsLayout()
+    order.segmentedControl.onSegmentChanged?(0)
+
+    XCTAssertTrue(history.isHidden)
+    XCTAssertTrue(order.layer.needsLayout())
+    XCTAssertTrue(order.segmentedContainerStackView.layer.needsLayout())
   }
 
   @MainActor

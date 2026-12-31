@@ -524,6 +524,13 @@ final class MobitTests: XCTestCase {
         ))
         window.rootViewController?.view.addSubview(view)
         view.screenActive = true
+        // 선택 이력이 없을 때 차트를 열기만 해서는 사용자 선택을 기록하지 않는다.
+        XCTAssertEqual(view.selectedProvider, .funnest)
+        XCTAssertEqual(view.providerButton.currentTitle, "Funnest")
+        XCTAssertNil(UserDataManager.tradingViewChartSettings.chartProvider)
+        try await waitForChart(in: view, expression: "typeof Funnest !== 'undefined' && widget?.chart.bars.length === 100")
+        try await chooseChart(.tradingView, in: view)
+        XCTAssertEqual(UserDataManager.tradingViewChartSettings.chartProvider, .tradingView)
         try await waitForChart(in: view, expression: "window.testWidget?.symbol === 'BITHUMB:BTCKRW' && testWidget.interval === '60'")
         try await chooseChart(.funnest, in: view)
         XCTAssertEqual(UserDataManager.tradingViewChartSettings.chartProvider, .funnest)
@@ -589,7 +596,7 @@ final class MobitTests: XCTestCase {
             widget.chart.getIndicators().some(item => item.type === 'ema')
         """)
         #if DEBUG
-        XCTAssertEqual(selections, ["funnest", "klineChart", "tradingView", "funnest"])
+        XCTAssertEqual(selections, ["tradingView", "funnest", "klineChart", "tradingView", "funnest"])
         #endif
     }
 
@@ -605,16 +612,35 @@ final class MobitTests: XCTestCase {
         }
         // 표시에 쓰는 언어와 무관하게 각 차트의 버튼을 찾는다.
         func buttons(in node: UIView) -> [UIButton] {
-            if let button = node as? UIButton, button.accessibilityIdentifier?.hasPrefix("chart.provider.") == true {
+            if let button = node as? UIButton {
                 return [button]
             }
             return node.subviews.flatMap { buttons(in: $0) }
         }
+        // 도움말과 실제 차트 선택 버튼을 구분한다.
+        let controls = buttons(in: sheet.view)
         // 선택한 차트만 체크되고 모든 항목이 한 번씩 노출된다.
-        let options = buttons(in: sheet.view)
-        XCTAssertEqual(options.count, 3)
+        let options = controls.filter { $0.accessibilityIdentifier?.hasPrefix("chart.provider.") == true }
+        XCTAssertEqual(
+            options.map(\.accessibilityIdentifier),
+            ["chart.provider.funnest", "chart.provider.klineChart", "chart.provider.tradingView"]
+        )
         XCTAssertEqual(options.filter { $0.accessibilityTraits.contains(.selected) }.count, 1)
-        if view.selectedProvider == .tradingView && provider == .funnest {
+        XCTAssertEqual(
+            options.first { $0.accessibilityTraits.contains(.selected) }?.accessibilityIdentifier,
+            "chart.provider." + view.selectedProvider.rawValue
+        )
+        for option in options {
+            // 전환 후에도 추천 표시는 Funnest에만 남는다.
+            let recommended = option.accessibilityLabel?.contains(FuturesText.text("settings_palette_recommended"))
+            XCTAssertEqual(recommended, option.accessibilityIdentifier == "chart.provider.funnest")
+            // 그룹 제목을 건너뛰어도 VoiceOver에서 차트별 거래 연동 여부를 확인할 수 있다.
+            let external = option.accessibilityIdentifier == "chart.provider.tradingView"
+            // 화면에 보이는 그룹 제목을 접근성 설명에도 사용한다.
+            let group = FuturesText.text(external ? "chart_group_external" : "chart_group_local")
+            XCTAssertTrue(option.accessibilityValue?.hasPrefix(group) == true)
+        }
+        if provider == .tradingView {
             // 라이트 및 다크 모드에서 설명과 선택 표시가 잘리지 않는지 확인한다.
             let image = UIGraphicsImageRenderer(bounds: sheet.view.bounds).image { _ in
                 sheet.view.drawHierarchy(in: sheet.view.bounds, afterScreenUpdates: true)
@@ -624,6 +650,27 @@ final class MobitTests: XCTestCase {
             attachment.name = sheet.traitCollection.userInterfaceStyle == .dark ? "chart-provider-dark" : "chart-provider-light"
             attachment.lifetime = .keepAlways
             add(attachment)
+            if view.selectedProvider == .funnest {
+                // 저장 안내를 닫아도 차트와 선택 시트가 그대로 유지돼야 한다.
+                let help = try XCTUnwrap(controls.first { $0.accessibilityIdentifier == "chart.storageHelp" })
+                XCTAssertEqual(help.accessibilityLabel, FuturesText.text("chart_settings_info_title"))
+                XCTAssertGreaterThanOrEqual(help.bounds.width, 44)
+                XCTAssertGreaterThanOrEqual(help.bounds.height, 44)
+                help.sendActions(for: .touchUpInside)
+                // 실제 안내 문구와 확인 버튼의 동작을 검사한다.
+                let alert = try XCTUnwrap(sheet.presentedViewController as? MobitAlertViewController)
+                for _ in 0..<60 where alert.isBeingPresented {
+                    try await Task.sleep(nanoseconds: 30_000_000)
+                }
+                XCTAssertEqual(alert.contentLabel.text, FuturesText.text("chart_settings_info_message"))
+                alert.confirmButton.sendActions(for: .touchUpInside)
+                for _ in 0..<60 where sheet.presentedViewController != nil {
+                    try await Task.sleep(nanoseconds: 30_000_000)
+                }
+                XCTAssertNil(sheet.presentedViewController)
+                XCTAssertTrue(owner.presentedViewController === sheet)
+                XCTAssertEqual(view.selectedProvider, .funnest)
+            }
         }
         // 선택 이벤트가 시트를 닫은 뒤에만 다음 동작을 실행한다.
         let button = try XCTUnwrap(options.first { $0.accessibilityIdentifier == "chart.provider." + provider.rawValue })
@@ -650,6 +697,241 @@ final class MobitTests: XCTestCase {
         )
         XCTFail("Chart did not become ready: \(expression), \(String(describing: info))")
         throw URLError(.timedOut)
+    }
+
+    @MainActor
+    func testKLineChartRecoversDamagedLayout() async throws {
+        // 정상 작도를 편집할 때 손상된 항목과 지표 원본은 보존한다.
+        let drawings = "klineChart.drawings.v2.upbit.BTC/KRW"
+        // 지표 전체를 읽지 못한 경우와 일부만 손상된 경우를 구분한다.
+        let indicators = "klineChart.indicators.v1"
+        // 기존 시뮬레이터 설정에 영향을 주지 않는다.
+        let keys = [UserDataManager.Keys.tradingViewChartSettings, drawings, indicators, indicators + ".backup", "klineChart.preferences.v1"]
+        // 테스트 전 사용자 상태를 복원한다.
+        let defaults = UserDefaults.standard
+        // 키가 없었던 경우도 복원한다.
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        UserDataManager.tradingViewChartSettings = .default
+        UserDataManager.tradingViewChartSettings.chartProvider = .klineChart
+        defaults.set("{", forKey: "klineChart.preferences.v1")
+        defaults.set("[", forKey: indicators)
+        defaults.set(
+            [
+                "broken": "{", "invalid": #"{"id":"invalid","name":"horizontalStraightLine","points":[null]}"#,
+                "ok": #"{"id":"ok","name":"horizontalStraightLine","points":[{"timestamp":1760000000000,"value":101}]}"#
+            ],
+            forKey: drawings
+        )
+        // 손상된 설정으로도 캔들이 표시되는지 실제 번들에서 확인한다.
+        let view = TradeChartView.instanceFromNib(symbol: "BTC/KRW", exchange: .upbit) { _, before, _ in
+            before == nil ? [TradeChartCandle(timestamp: 1_760_000_000_000, open: 100, high: 103, low: 99, close: 101, volume: 1)] : []
+        }
+        // WebKit이 화면에서 초기화되도록 창에 붙인다.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        // 재진입 때 같은 저장소로 문서를 다시 읽는다.
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer {
+            view.screenActive = false
+            window.isHidden = true
+        }
+        view.frame = CGRect(x: 0, y: 0, width: 375, height: 540)
+        window.rootViewController?.view.addSubview(view)
+        view.screenActive = true
+        try await waitForChart(
+            in: view,
+            expression: """
+                !!updateBar && chartEngine().getDataList().length === 1 && !!chartEngine().getOverlayById('ok') &&
+                !chartEngine().getOverlayById('invalid') && !!chartEngine().getIndicatorByPaneId('candle_pane','MA')
+            """
+        )
+        XCTAssertEqual(defaults.string(forKey: indicators), "[")
+        _ = try await view.webView.evaluateJavaScript("chartEngine().removeOverlay('ok'); chartEngine().removeIndicator('candle_pane','MA'); true")
+        // 브리지에 앞서 보낸 저장 요청 처리가 끝날 때까지 기다린다.
+        _ = try await view.webView.callAsyncJavaScript(
+            "await window.webkit.messageHandlers.tradeChart.postMessage({action:'load',interval:settings.interval}); return true;",
+            arguments: [:],
+            in: nil,
+            contentWorld: .page
+        )
+        XCTAssertEqual(defaults.string(forKey: indicators + ".backup"), "[")
+        XCTAssertEqual(defaults.dictionary(forKey: drawings)?["broken"] as? String, "{")
+        XCTAssertNil(defaults.dictionary(forKey: drawings)?["ok"])
+        defaults.set(#"[null,{"name":"MA","main":true,"lines":[null]},{"name":"EMA","main":true,"calcParams":[42]}]"#, forKey: indicators)
+        view.webView.reload()
+        try await waitForChart(
+            in: view,
+            expression: "!!updateBar && chartEngine().getIndicatorByPaneId('candle_pane','EMA')?.calcParams[0] === 42"
+        )
+        defaults.set("[]", forKey: indicators)
+        view.webView.reload()
+        try await waitForChart(in: view, expression: "!!updateBar && chartEngine().getIndicatorByPaneId().size === 0")
+    }
+
+    @MainActor
+    func testLocalChartCandleRecovery() async throws {
+        // 차트마다 같은 시세 흐름과 초기 설정을 사용한다.
+        let keys = [
+            UserDataManager.Keys.tradingViewChartSettings, "funnest.layout.v1.upbit.BTC/KRW", "funnest.indicators.v1",
+            "funnest.preferences.v1", "klineChart.preferences.v1", "klineChart.indicators.v1", "klineChart.drawings.v2.upbit.BTC/KRW"
+        ]
+        // 기존 설정과 작도를 테스트 후 복원한다.
+        let defaults = UserDefaults.standard
+        // 키가 없었던 경우도 복원한다.
+        let saved = keys.map { defaults.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, saved) { defaults.set(value, forKey: key) } }
+        for key in keys { defaults.removeObject(forKey: key) }
+        defaults.set([String: String](), forKey: "klineChart.drawings.v2.upbit.BTC/KRW")
+        // 타이머에 의존하지 않고 스크립트에서 직접 같은 갱신 함수를 호출한다.
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        // 두 엔진을 순서대로 같은 크기에서 검증한다.
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIViewController()
+        window.isHidden = false
+        defer { window.isHidden = true }
+        for provider in [UserDataManager.TradingViewChartSettings.Provider.funnest, .klineChart] {
+            UserDataManager.tradingViewChartSettings.chartProvider = provider
+            // 첫 조회 이후 장단기 누락과 응답 실패를 같은 캔들로 재현한다.
+            let view = TradeChartView.instanceFromNib(symbol: "BTC/KRW", exchange: .upbit) { _, before, _ in
+                guard before == nil else { return [] }
+                return (0..<100).map { index in
+                    TradeChartCandle(
+                        timestamp: 1_760_000_000_000 + Int64(index) * 3_600_000,
+                        open: 100,
+                        high: 103,
+                        low: 99,
+                        close: 101,
+                        volume: 1
+                    )
+                }
+            }
+            defer {
+                view.screenActive = false
+                view.removeFromSuperview()
+            }
+            view.frame = CGRect(x: 0, y: 0, width: 375, height: 540)
+            window.rootViewController?.view.addSubview(view)
+            view.screenActive = true
+            try await waitForChart(in: view, expression: provider == .funnest ? "!!subscription" : "!!updateBar")
+            // 폴링과 동일한 경로에서 두 번째 요청 실패 시 기존 화면도 검사한다.
+            let results = try await view.webView.callAsyncJavaScript(
+                """
+                const funnest = typeof widget !== 'undefined';
+                const data = () => funnest ? widget.chart.bars : chartEngine().getDataList();
+                const stamp = bar => bar.time ?? bar.timestamp;
+                const refresh = () => funnest ? subscription.refresh() : refreshLatest();
+                const start = stamp(data()[0]);
+                const requests = [], results = [];
+                let end = 99, response;
+                const fetch = async count => {
+                  requests.push(count);
+                  if (response === 'empty') return [];
+                  if (response === 'offline' && count === 200) throw new Error('offline');
+                  if (response === 'partial' && count === 200) count = 2;
+                  return Array.from({length: count}, (_, i) => ({
+                    [funnest ? 'time' : 'timestamp']: start + (end - count + i + 1) * 3600000,
+                    open:100, high:103, low:99, close:102, volume:2
+                  }));
+                };
+                if (funnest) fetchBars = (_, count) => fetch(count);
+                else fetchPage = fetch;
+                for (const [index, mode] of [[100],[105],[500,'empty'],[500,'offline'],[500,'partial'],[500]]) {
+                  end = index;
+                  response = mode;
+                  await refresh();
+                  const bars = data();
+                  results.push([requests.splice(0).join(','), bars.length, (stamp(bars[0])-start)/3600000,
+                    (stamp(bars.at(-1))-start)/3600000].join('/'));
+                }
+                return results;
+                """,
+                arguments: [:],
+                in: nil,
+                contentWorld: .page
+            ) as? [String]
+            XCTAssertEqual(
+                results,
+                [
+                    "2/101/0/100", "2,200/106/0/105", "2/106/0/105",
+                    "2,200/106/0/105", "2,200/106/0/105", "2,200/200/301/500"
+                ],
+                provider.rawValue
+            )
+            try await checkCandleStatus(in: view)
+        }
+    }
+
+    @MainActor
+    private func checkCandleStatus(in view: TradeChartView) async throws {
+        // 지연 시간만 제어하고 실제 차트의 자동 갱신과 버튼 동작을 검증한다.
+        let states = try await view.webView.callAsyncJavaScript(
+            """
+            const funnest = typeof widget !== 'undefined';
+            const refresh = () => funnest ? subscription.refresh() : refreshLatest();
+            const bars = (funnest ? widget.chart.bars : chartEngine().getDataList()).slice(-2);
+            const originalSet = window.setTimeout, originalClear = window.clearTimeout;
+            const originalFetch = funnest ? fetchBars : fetchPage;
+            const alarms = new Map();
+            const states = [];
+            const current = () => document.querySelector('.candle-status:not([hidden])')?.dataset.state ?? 'normal';
+            let requests = 0, response = bars;
+            const fetch = async () => { requests++; return response; };
+            if (funnest) fetchBars = fetch;
+            else fetchPage = fetch;
+            try {
+              window.setTimeout = (fn, ms, ...args) => {
+                if (ms !== 10000 && ms !== 30000) return originalSet(fn, ms, ...args);
+                alarms.set(ms, fn);
+                return -ms;
+              };
+              window.clearTimeout = id => alarms.delete(-id) || originalClear(id);
+              await refresh();
+              const firstAlarm = alarms.get(10000);
+              await refresh();
+              states.push(firstAlarm && firstAlarm !== alarms.get(10000) ? current() : 'unchanged price rejected');
+              const staleAlarm = alarms.get(10000);
+              response = [bars[0]];
+              await refresh();
+              response = [];
+              await refresh();
+              states.push(staleAlarm === alarms.get(10000) ? current() : 'stale or empty response accepted');
+              alarms.get(10000)();
+              states.push(current());
+              const button = document.querySelector('.candle-status button');
+              const previous = requests;
+              button.click();
+              button.click();
+              states.push(current(), String(requests - previous));
+              await new Promise(done => originalSet(done, 0));
+              states.push(current());
+              alarms.get(30000)();
+              states.push(current());
+              response = bars;
+              button.click();
+              await new Promise(done => originalSet(done, 0));
+              states.push(current());
+              alarms.get(10000)();
+              window.updateChart({...settings, active:false});
+              states.push(current(), String(alarms.size));
+              return states;
+            } finally {
+              if (funnest) fetchBars = originalFetch;
+              else fetchPage = originalFetch;
+              window.setTimeout = originalSet;
+              window.clearTimeout = originalClear;
+            }
+            """,
+            arguments: [:],
+            in: nil,
+            contentWorld: .page
+        ) as? [String]
+        XCTAssertEqual(
+            states,
+            ["normal", "normal", "delayed", "retrying", "1", "delayed", "failed", "normal", "normal", "0"],
+            view.selectedProvider.rawValue
+        )
     }
 
     func testChartProviderRestoresPreviousKeys() {
@@ -683,11 +965,63 @@ final class MobitTests: XCTestCase {
     }
 
     @MainActor
+    func testChartDefaultPreservesSavedProviderAndInterval() {
+        // 저장된 직접 선택과 차트 종류가 없던 구버전 설정을 모두 확인한다.
+        let key = UserDataManager.Keys.tradingViewChartSettings
+        // 기존 설정을 복원해 다른 차트 테스트와 분리한다.
+        let original = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(original, forKey: key) }
+        for (selection, expected) in [
+            ("", UserDataManager.TradingViewChartSettings.Provider.funnest),
+            (#""provider":"klineChart","#, .klineChart),
+            (#""chartProvider":"tradingView","#, .tradingView)
+        ] {
+            // 실제 저장 키를 통해 새 거래 화면에서도 봉 간격이 유지되는지 검사한다.
+            let json = "{\(selection)\"interval\":\"240\",\"theme\":\"dark\",\"showsToolbar\":true}"
+            UserDefaults.standard.set(Data(json.utf8), forKey: key)
+            // 창에 연결하기 전에도 복구한 차트와 간격이 툴바에 반영된다.
+            let chart = TradeChartView.instanceFromNib(symbol: "BTC/KRW", exchange: .upbit) { _, _, _ in [] }
+            XCTAssertEqual(chart.selectedProvider, expected)
+            XCTAssertEqual(chart.providerButton.currentTitle, expected.title)
+            XCTAssertTrue(chart.intervalButtons[2].isSelected)
+        }
+    }
+
+    @MainActor
+    func testChartPickerKeepsNamesAndRecommendationVisible() throws {
+        // 접근성 이름만으로는 화면의 말줄임을 찾을 수 없어 실제 라벨을 확인한다.
+        func labels(in node: UIView) -> [UILabel] {
+            if let label = node as? UILabel { return [label] }
+            return node.subviews.flatMap { labels(in: $0) }
+        }
+        for width: CGFloat in [320, 375, 402] {
+            // 추천 문구와 체크 아이콘이 동시에 있는 경우를 검사한다.
+            let sheet = TradeChartProviderViewController(selected: .funnest) { _ in }
+            sheet.prepareSheet(for: width)
+            sheet.view.frame = CGRect(origin: .zero, size: sheet.preferredContentSize)
+            sheet.view.layoutIfNeeded()
+            // 공통 기능은 같은 그룹 안에서 한 번만 표시한다.
+            let visibleLabels = labels(in: sheet.view)
+            for key in ["chart_group_local", "chart_group_external"] {
+                XCTAssertEqual(visibleLabels.filter { $0.text == FuturesText.text(key) }.count, 1)
+            }
+            for name in ["Funnest", "KLineChart", "TradingView", FuturesText.text("settings_palette_recommended")] {
+                // 차트 이름과 추천 문구가 한 줄에 들어갈 공간을 확보해야 한다.
+                let label = try XCTUnwrap(visibleLabels.first { $0.text == name })
+                XCTAssertGreaterThanOrEqual(label.bounds.width + 1, label.intrinsicContentSize.width, name)
+                XCTAssertGreaterThanOrEqual(label.bounds.height + 1, label.font.lineHeight, name)
+            }
+        }
+    }
+
+    @MainActor
     func testTradeChartToolbarKeepsModesAndIntervalsOnOneRow() throws {
         // 화면 폭에 따른 기본 바로가기 배치를 저장된 사용자 설정과 분리한다.
         let previous = UserDataManager.tradingViewChartSettings
         defer { UserDataManager.tradingViewChartSettings = previous }
         UserDataManager.tradingViewChartSettings = .default
+        // 기본 차트보다 이름이 긴 TradingView를 기준으로 툴바 폭을 검증한다.
+        UserDataManager.tradingViewChartSettings.chartProvider = .tradingView
         // 창에 연결하지 않아 시세 요청 없이 실제 차트 설정을 표시한다.
         let chart = TradeChartView.instanceFromNib(symbol: "BTC/KRW", exchange: .upbit) { _, _, _ in [] }
         // 좁은 폭에서도 전체 이름과 더보기 버튼을 고정한다.
@@ -736,6 +1070,27 @@ final class XIBLayoutTests: XCTestCase {
         "MobitCommunityViewController", "MoreViewController", "NewsViewController",
         "MobitLaunchScreen"
     ]
+
+    func testDarkModeScreenColorsMatchSharedPalette() {
+        // XIB와 코드가 참조하는 화면별 색상은 다크 모드에서 같은 역할의 색과 일치해야 한다.
+        let groups: [(UIColor.MobitColors, [UIColor.MobitColors])] = [
+            (.backgroundPrimary, [.tradeBackground, .investmentBackground, .chartBackground]),
+            (.surfacePrimary, [.tradeSurface, .investmentSurface]),
+            (.surfaceElevated, [.tradeControlSurface]),
+            (.borderPrimary, [.tradeSeparator, .investmentSeparator, .chartGrid]),
+            (.textPrimary, [.tradeTextPrimary, .investmentTextPrimary]),
+            (.textSecondary, [.tradeTextSecondary, .investmentTextSecondary]),
+            (.textTertiary, [.tradeTextTertiary, .investmentTextTertiary, .tabBarItem]),
+            (.accentButton, [.accountAction])
+        ]
+        // 라이트 모드는 화면별로 다른 기존 색상을 허용한다.
+        let traits = UITraitCollection(userInterfaceStyle: .dark)
+        for (shared, colors) in groups {
+            for color in colors {
+                assertColor(.mobitColors(color), matches: .mobitColors(shared), traits: traits)
+            }
+        }
+    }
 
     func testEveryNibAtPhoneWidths() throws {
         print("XIB layout audit language: \(Locale.preferredLanguages), locale: \(Locale.current.identifier)")
@@ -904,7 +1259,7 @@ final class XIBLayoutTests: XCTestCase {
                 assertColor(card.backgroundColor, matches: .white, traits: alert.traitCollection)
                 assertColor(
                     alert.confirmButton.configuration?.background.backgroundColor ?? alert.confirmButton.backgroundColor,
-                    matches: .mobitColors(.accentPrimary),
+                    matches: .mobitColors(.accentButton),
                     traits: alert.traitCollection
                 )
                 assertColor(
@@ -993,14 +1348,12 @@ final class XIBLayoutTests: XCTestCase {
                     }
                     assertColor(
                         alert.confirmButton.configuration?.background.backgroundColor ?? alert.confirmButton.backgroundColor,
-                        matches: .mobitColors(.accentPrimary),
+                        matches: .mobitColors(.accentButton),
                         traits: alert.traitCollection
                     )
-                    // 밝은 primary를 사용하는 다크 테마에서는 기존 배경색 글자로 대비를 유지한다.
-                    let foreground = style == .dark ? UIColor.mobitColors(.backgroundPrimary) : .white
                     assertColor(
                         alert.confirmButton.configuration?.baseForegroundColor ?? alert.confirmButton.titleColor(for: .normal),
-                        matches: foreground,
+                        matches: .white,
                         traits: alert.traitCollection
                     )
                     assertUnambiguous(alert.view, context: "alert long \(width) \(style.rawValue) \(category.rawValue)")

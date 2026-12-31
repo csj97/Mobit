@@ -19,10 +19,10 @@
                 <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="tiX-HY-Bm6">
                     <rect key="frame" x="10" y="20" width="373" height="280"/>
                     <subviews>
-                        <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="10" translatesAutoresizingMaskIntoConstraints="NO" id="6vk-Gc-wKC">
+                        <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="6vk-Gc-wKC">
                             <rect key="frame" x="10" y="10" width="353" height="260"/>
                             <subviews>
-                                <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="10" translatesAutoresizingMaskIntoConstraints="NO" id="XC2-Or-Nf0">
+                                <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="XC2-Or-Nf0">
                                     <rect key="frame" x="0.0" y="0.0" width="353" height="145.66666666666666"/>
                                     <subviews>
                                         <stackView opaque="NO" contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="rPm-nT-a4b" userLabel="주문 가능 Stack View">
@@ -63,7 +63,7 @@
                                                 </view>
                                             </subviews>
                                         </stackView>
-                                        <stackView opaque="NO" contentMode="scaleToFill" spacing="10" translatesAutoresizingMaskIntoConstraints="NO" id="FSw-8e-1mm" userLabel="수량 Stack View">
+                                        <stackView opaque="NO" contentMode="scaleToFill" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="FSw-8e-1mm" userLabel="수량 Stack View">
                                             <rect key="frame" x="0.0" y="30.666666666666664" width="353" height="34.999999999999993"/>
                                             <subviews>
                                                 <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="PRU-rP-cFe">
@@ -124,7 +124,7 @@
                                                     <rect key="frame" x="247" y="0.0" width="106" height="35"/>
                                                     <color key="backgroundColor" name="bid_action_red"/>
                                                     <constraints>
-                                                        <constraint firstAttribute="height" constant="35" id="ihL-8I-6Fj"/>
+                                                        <constraint firstAttribute="height" constant="44" id="ihL-8I-6Fj"/>
                                                     </constraints>
                                                     <fontDescription key="fontDescription" type="system" pointSize="13"/>
                                                     <inset key="imageEdgeInsets" minX="0.0" minY="0.0" maxX="2.2250738585072014e-308" maxY="0.0"/>
@@ -158,7 +158,7 @@
                                                 <constraint firstItem="jwI-8S-vTG" firstAttribute="width" secondItem="FSw-8e-1mm" secondAttribute="width" multiplier="0.3" id="t87-2u-kf7"/>
                                             </constraints>
                                         </stackView>
-                                        <stackView opaque="NO" contentMode="scaleToFill" spacing="10" translatesAutoresizingMaskIntoConstraints="NO" id="26U-0R-yD4" userLabel="가격 Stack View">
+                                        <stackView opaque="NO" contentMode="scaleToFill" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="26U-0R-yD4" userLabel="가격 Stack View">
                                             <rect key="frame" x="0.0" y="75.666666666666671" width="353" height="30"/>
                                             <subviews>
                                                 <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="Tu1-m3-ye6">
@@ -200,7 +200,7 @@
                                                 </view>
                                             </subviews>
                                         </stackView>
-                                        <stackView opaque="NO" contentMode="scaleToFill" spacing="10" translatesAutoresizingMaskIntoConstraints="NO" id="hoC-Vk-yqd" userLabel="총액 Stack View">
+                                        <stackView opaque="NO" contentMode="scaleToFill" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="hoC-Vk-yqd" userLabel="총액 Stack View">
                                             <rect key="frame" x="0.0" y="115.66666666666666" width="353" height="30"/>
                                             <subviews>
                                                 <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="fw4-VB-c5L">
@@ -234,7 +234,7 @@
                                                         <constraint firstAttribute="bottom" secondItem="DGp-WJ-HIP" secondAttribute="bottom" id="Uwz-FU-9bG"/>
                                                         <constraint firstItem="spt-0D-ZAP" firstAttribute="leading" secondItem="6QB-hI-x8D" secondAttribute="trailing" constant="2" id="hUP-2l-wUA"/>
                                                         <constraint firstAttribute="bottom" secondItem="spt-0D-ZAP" secondAttribute="bottom" id="iFD-Vi-4yN"/>
-                                                        <constraint firstAttribute="height" constant="30" id="mft-gU-ZpH"/>
+                                                        <constraint firstAttribute="height" constant="44" id="mft-gU-ZpH"/>
                                                         <constraint firstItem="6QB-hI-x8D" firstAttribute="top" secondItem="fw4-VB-c5L" secondAttribute="top" id="qil-Lo-QGK"/>
                                                         <constraint firstItem="6QB-hI-x8D" firstAttribute="leading" secondItem="DGp-WJ-HIP" secondAttribute="trailing" constant="8" id="smX-me-cRS"/>
                                                         <constraint firstAttribute="trailing" secondItem="spt-0D-ZAP" secondAttribute="trailing" constant="5" id="y5X-jx-5fY"/>
@@ -244,7 +244,7 @@
                                         </stackView>
                                     </subviews>
                                 </stackView>
-                                <stackView opaque="NO" contentMode="scaleToFill" distribution="fillEqually" spacing="5" translatesAutoresizingMaskIntoConstraints="NO" id="iZD-1C-GYE">
+                                <stackView opaque="NO" contentMode="scaleToFill" distribution="fillEqually" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="iZD-1C-GYE">
                                     <rect key="frame" x="0.0" y="155.66666666666666" width="353" height="48"/>
                                     <subviews>
                                         <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="W30-eR-iCU">

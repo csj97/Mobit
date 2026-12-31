@@ -146,15 +146,30 @@ class MoreViewController: MobitBaseViewController {
     bannerLoadingView.snp.makeConstraints { $0.edges.equalToSuperview() }
     bannerLoadingView.setLoading(true)
     investInitButton.configure(title: "investment_reset", subtitle: "more_reset_description", icon: "arrow.clockwise", color: .systemRed, badge: "more_caution")
-    settingsButton.configure(title: "more_settings_title", subtitle: "more_settings_description", icon: "slider.horizontal.3", color: .systemBlue)
-    communityButton.configure(title: "more_mobit_community", subtitle: "more_community_description", icon: "person.3.fill", color: .systemPurple)
-    userNoticeButton.configure(title: "more_user", subtitle: "more_notice_description", icon: "info.circle", color: .systemOrange)
+    settingsButton.configure(
+      title: "more_settings_title",
+      subtitle: "more_settings_description",
+      icon: "slider.horizontal.3",
+      color: .mobitColors(.accentPrimary, light: .systemBlue)
+    )
+    communityButton.configure(
+      title: "more_mobit_community",
+      subtitle: "more_community_description",
+      icon: "person.3.fill",
+      color: .mobitColors(.accentPrimary, light: .systemPurple)
+    )
+    userNoticeButton.configure(
+      title: "more_user",
+      subtitle: "more_notice_description",
+      icon: "info.circle",
+      color: .mobitColors(.accentPrimary, light: .systemOrange)
+    )
     investInitButton.accessibilityIdentifier = "more.reset"
     notificationsButton.configure(
       title: "push_settings_title",
       subtitle: "push_settings_summary",
       icon: "bell",
-      color: .systemIndigo
+      color: .mobitColors(.accentPrimary, light: .systemIndigo)
     )
     notificationsButton.accessibilityIdentifier = "more.notifications"
     settingsButton.accessibilityIdentifier = "more.settings"
@@ -503,8 +518,7 @@ private final class MoreAccountGroupView: MoreCardView {
     }
     addSubview(stack)
     stack.snp.makeConstraints {
-      $0.horizontalEdges.equalToSuperview().inset(18)
-      $0.verticalEdges.equalToSuperview().inset(14)
+      $0.edges.equalToSuperview().inset(MobitLayout.contentInset)
     }
   }
 
@@ -680,7 +694,10 @@ final class MoreMenuButton: UIButton {
     row.spacing = 12
     row.isUserInteractionEnabled = false
     addSubview(row)
-    row.snp.makeConstraints { $0.edges.equalToSuperview().inset(UIEdgeInsets(top: 18, left: 0, bottom: 18, right: 0)) }
+    row.snp.makeConstraints {
+      $0.horizontalEdges.equalToSuperview()
+      $0.verticalEdges.equalToSuperview().inset(MobitLayout.contentInset)
+    }
     snp.makeConstraints { $0.height.greaterThanOrEqualTo(82) }
     isAccessibilityElement = true
   }
@@ -699,15 +716,15 @@ final class MoreMenuButton: UIButton {
 
 private enum MoreSettingsColors {
   // 어두운 배경에서도 섹션 안내와 선택 테두리를 읽을 수 있게 한다.
-  static let accent = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: "#92B3FF") : UIColor(hex: "#2563EB") }
-  // 적용 버튼은 두 테마에서 흰 글자의 대비를 유지한다.
-  static let button = UIColor(hex: "#2563EB")
+  static let accent = UIColor.mobitColors(.accentPrimary, light: UIColor(hex: "#2563EB"))
+  // 적용 버튼과 켜진 스위치에는 흰색과 대비되는 채움색을 쓴다.
+  static let button = UIColor.mobitColors(.accentButton, light: UIColor(hex: "#2563EB"))
   // 테마 선택과 취소 버튼의 옅은 배경이다.
-  static let controlBackground = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: "#272F3C") : UIColor(hex: "#F1F5F9") }
+  static let controlBackground = UIColor.mobitColors(.borderPrimary, light: UIColor(hex: "#F1F5F9"))
   // 설정 옵션을 시트 배경과 부드럽게 구분한다.
-  static let optionBackground = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: "#202733") : UIColor(hex: "#FAFBFD") }
+  static let optionBackground = UIColor.mobitColors(.surfacePrimary, light: UIColor(hex: "#FAFBFD"))
   // 시안의 청회색 보조 문구를 두 테마에서 읽을 수 있게 한다.
-  static let secondaryText = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: "#A4AFBF") : UIColor(hex: "#64748B") }
+  static let secondaryText = UIColor.mobitColors(.textSecondary, light: UIColor(hex: "#64748B"))
 }
 
 private final class AppSettingsViewController: UIViewController, UIAdaptivePresentationControllerDelegate {
@@ -860,12 +877,12 @@ private final class AppSettingsViewController: UIViewController, UIAdaptivePrese
     closeButton.setImage(UIImage(systemName: "xmark", withConfiguration: UIImage.SymbolConfiguration(pointSize: 14, weight: .semibold)), for: .normal)
     closeButton.tintColor = MoreSettingsColors.secondaryText
     closeButton.backgroundColor = MoreSettingsColors.controlBackground
-    closeButton.layer.cornerRadius = 22
-    closeButton.snp.makeConstraints { $0.width.height.equalTo(44) }
+    closeButton.layer.cornerRadius = MobitLayout.settingsCloseSize / 2
+    closeButton.snp.makeConstraints { $0.size.equalTo(MobitLayout.settingsCloseSize) }
     headerStackView.addArrangedSubview(titleLabel)
     headerStackView.addArrangedSubview(closeButton)
     headerStackView.alignment = .center
-    headerStackView.spacing = 12
+    headerStackView.spacing = MobitLayout.itemSpacing
     containerView.addSubview(headerStackView)
 
     subtitleLabel.text = FuturesText.text("settings_description")

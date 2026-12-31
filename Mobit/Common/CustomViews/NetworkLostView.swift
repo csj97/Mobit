@@ -67,9 +67,8 @@ class NetworkLostView: UIView {
 	}
 	
 	label.snp.makeConstraints { make in
-	  make.top.equalTo(imageView.snp.bottom).offset(40)
-	  make.leading.equalToSuperview().offset(36)
-	  make.trailing.equalToSuperview().offset(-36)
+	  make.top.equalTo(imageView.snp.bottom).offset(MobitLayout.sectionSpacing)
+	  make.leading.trailing.equalToSuperview().inset(MobitLayout.contentInset)
 	}
   }
   

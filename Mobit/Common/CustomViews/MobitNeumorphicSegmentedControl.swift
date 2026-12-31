@@ -5,164 +5,151 @@
 //  Created by 조성재 on 7/16/25.
 //
 
-import Foundation
 import UIKit
 import SnapKit
 
-class MobitNeumorphicSegmentedControl: UIView {
-  private var lightShadow: CALayer?
-  
-  // MARK: - Public API
+final class MobitNeumorphicSegmentedControl: UIView {
   public var onSegmentChanged: ((Int) -> Void)?
   public var segments: [String] = [] {
-	didSet {
-	  configureSegments()
-	}
+    didSet {
+      // 트레이딩 탭은 제목 순서와 선택 인덱스가 같다.
+      let tabs = segments.enumerated().map { index, title in
+        // 기존 주문·차트·정보 콜백에 전달할 버튼이다.
+        let button = UIButton(type: .custom)
+        button.setTitle(title, for: .normal)
+        button.tag = index
+        button.addTarget(self, action: #selector(buttonTapped(_:)), for: .touchUpInside)
+        return button
+      }
+      setButtons(tabs)
+    }
   }
+
   public var selectedIndex: Int = 0 {
-	didSet {
-	  updateSelectedIndex(animated: true)
-	}
+    didSet {
+      guard oldValue != selectedIndex else { return }
+      updateSelection(animated: true)
+    }
   }
-  
-  // MARK: - Private
+
   private let stackView = UIStackView()
   private var buttons: [UIButton] = []
-  
-  // MARK: - Init
+  // 탭이 바뀌면 같은 밑줄을 새 제목의 중앙으로 이동한다.
+  private let underline = UIView()
+  // 밑줄이 제목 양쪽으로 조금씩 더 나오도록 한다.
+  private let underlinePadding: CGFloat = 6
+  // 탭 사이 세로선도 상단 구분선의 두께와 불투명도를 따른다.
+  private let topDivider = DividerLineView()
+
   override init(frame: CGRect) {
-	super.init(frame: frame)
-	setupBaseStyle()
+    super.init(frame: frame)
+    setupBaseStyle()
   }
-  
+
   required init?(coder: NSCoder) {
-	super.init(coder: coder)
-	setupBaseStyle()
+    super.init(coder: coder)
+    setupBaseStyle()
   }
-  
+
+  override func didMoveToWindow() {
+    super.didMoveToWindow()
+    guard let window else { return }
+    topDivider.snp.updateConstraints { $0.height.equalTo(1 / window.screen.scale) }
+  }
+
   private func setupBaseStyle() {
-	layer.cornerRadius = 18
-	layer.maskedCorners = CACornerMask(arrayLiteral: .layerMinXMinYCorner, .layerMaxXMinYCorner)
-	layer.masksToBounds = false
-	
-	// 그림자: 바깥 양각 효과
-	layer.shadowOffset = CGSize(width: 6, height: 6)
-	layer.shadowOpacity = 0.7
-	clipsToBounds = false
-	
-	let lightShadow = CALayer()
-	lightShadow.frame = bounds
-	lightShadow.shadowOffset = CGSize(width: -6, height: -6)
-	lightShadow.shadowOpacity = 1.0
-	lightShadow.shadowRadius = 18
-	lightShadow.cornerRadius = 18
-	lightShadow.maskedCorners = CACornerMask(arrayLiteral: .layerMinXMinYCorner, .layerMaxXMinYCorner)
-	layer.insertSublayer(lightShadow, at: 0)
-	self.lightShadow = lightShadow
-	updateResolvedColors()
-	
-	stackView.axis = .horizontal
-	stackView.distribution = .fillEqually
-	stackView.alignment = .fill
-	stackView.spacing = 0
-	stackView.translatesAutoresizingMaskIntoConstraints = false
-	
-	addSubview(stackView)
-	
-	stackView.snp.makeConstraints { make in
-	  make.edges.equalToSuperview()
-	}
+    backgroundColor = .mobitColors(.backgroundPrimary)
+    stackView.axis = .horizontal
+    stackView.distribution = .fillEqually
+    addSubview(stackView)
+    stackView.snp.makeConstraints { $0.edges.equalToSuperview() }
+
+    for edge in [NSLayoutConstraint.Attribute.top, .bottom] {
+      // 경계선이 탭의 터치 범위와 높이를 바꾸지 않게 겹쳐 둔다.
+      let line = edge == .top ? topDivider : DividerLineView()
+      line.alpha = edge == .top ? 0.7 : 1
+      line.isUserInteractionEnabled = false
+      addSubview(line)
+      line.snp.makeConstraints { make in
+        make.horizontalEdges.equalToSuperview()
+        make.height.equalTo(0.5)
+        if edge == .top {
+          make.top.equalToSuperview()
+        } else {
+          make.bottom.equalToSuperview()
+        }
+      }
+    }
+
+    underline.backgroundColor = .mobitColors(.accentPrimary)
+    underline.isUserInteractionEnabled = false
+    underline.accessibilityIdentifier = "tabs.underline"
+    addSubview(underline)
   }
-  
-  private func configureSegments() {
-	buttons.forEach { $0.removeFromSuperview() }
-	buttons.removeAll()
-	
-	for (index, title) in segments.enumerated() {
-	  let container = UIView()
-	  let button = UIButton(type: .custom)
-	  button.setTitle(title, for: .normal)
-	  button.setTitleColor(.mobitColors(.tradeTextPrimary), for: .normal)
-	  button.titleLabel?.font = .systemFont(ofSize: 14, weight: .regular)
-	  button.contentHorizontalAlignment = .center
-	  button.tag = index
-	  button.addTarget(self, action: #selector(buttonTapped(_:)), for: .touchUpInside)
-	  button.layer.masksToBounds = false
-	  
-	  container.addSubview(button)
-	  
-	  if index < segments.count - 1 {
-		// 🔥 마지막 인덱스가 아닐 경우에만 separator 추가
-		let separator = UIView()
-		separator.backgroundColor = .mobitColors(.tradeSeparator)
-		container.addSubview(separator)
-		
-		button.snp.makeConstraints { make in
-		  make.top.leading.bottom.equalToSuperview()
-		  make.trailing.equalTo(separator.snp.leading)
-		}
-		
-		separator.snp.makeConstraints { make in
-		  make.top.bottom.equalToSuperview().inset(10)
-		  make.trailing.equalToSuperview()
-		  make.width.equalTo(1)
-		}
-	  } else {
-		// 마지막 버튼은 separator 없이 full width
-		button.snp.makeConstraints { make in
-		  make.edges.equalToSuperview()
-		}
-	  }
-	  
-	  buttons.append(button)
-	  stackView.addArrangedSubview(container)
-	}
-	
-	layoutIfNeeded()
-	updateSelectedIndex(animated: false)
+
+  func setButtons(_ tabs: [UIButton]) {
+    stackView.arrangedSubviews.forEach { $0.removeFromSuperview() }
+    buttons = tabs
+    for (index, button) in tabs.enumerated() {
+      button.setTitleColor(.mobitColors(.textSecondary), for: .normal)
+      button.setTitleColor(.mobitColors(.accentPrimary), for: .selected)
+      stackView.addArrangedSubview(button)
+      guard index > 0 else { continue }
+      // 버튼 너비는 유지하고 경계에만 짧은 세로선을 그린다.
+      let separator = DividerLineView()
+      separator.alpha = topDivider.alpha
+      separator.isUserInteractionEnabled = false
+      button.addSubview(separator)
+      separator.snp.makeConstraints { make in
+        make.leading.centerY.equalToSuperview()
+        make.width.equalTo(topDivider.snp.height)
+        make.height.equalTo(16)
+      }
+    }
+    updateSelection(animated: false)
   }
-  
+
+  func selectButton(withTag tag: Int) {
+    // BTC마켓이 없는 선물에서는 즐겨찾기 태그와 탭 위치가 다르다.
+    guard let index = buttons.firstIndex(where: { $0.tag == tag }) else { return }
+    selectedIndex = index
+  }
+
   @objc private func buttonTapped(_ sender: UIButton) {
-	selectedIndex = sender.tag
-	onSegmentChanged?(selectedIndex)
-  }
-  
-  private func updateSelectedIndex(animated: Bool) {
-	guard selectedIndex < buttons.count else { return }
-	
-	for (index, button) in buttons.enumerated() {
-	  let isSelected = (index == selectedIndex)
-	  button.setTitleColor(isSelected ? .mobitColors(.tradeTextPrimary) : .mobitColors(.tradeTextTertiary), for: .normal)
-	  button.titleLabel?.font = isSelected
-	  ? .systemFont(ofSize: 16, weight: .bold)
-	  : .systemFont(ofSize: 14, weight: .regular)
-	}
-  }
-  
-  override func layoutSubviews() {
-	super.layoutSubviews()
-	
-	DispatchQueue.main.async {
-	  self.updateSelectedIndex(animated: false)
-	  if let shadowLayer = self.lightShadow {
-		shadowLayer.frame = self.bounds
-		shadowLayer.cornerRadius = self.layer.cornerRadius
-	  }
-	}
+    selectedIndex = sender.tag
+    onSegmentChanged?(selectedIndex)
   }
 
-  override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
-	super.traitCollectionDidChange(previousTraitCollection)
-	guard previousTraitCollection?.hasDifferentColorAppearance(comparedTo: traitCollection) == true else { return }
-	updateResolvedColors()
-	updateSelectedIndex(animated: false)
-  }
+  private func updateSelection(animated: Bool) {
+    guard buttons.indices.contains(selectedIndex) else { return }
+    for (index, button) in buttons.enumerated() {
+      button.isSelected = index == selectedIndex
+      button.titleLabel?.font = button.isSelected
+        ? .systemFont(ofSize: 16, weight: .bold)
+        : .systemFont(ofSize: 15, weight: .medium)
+    }
 
-  private func updateResolvedColors() {
-	let surfaceColor = UIColor.mobitColors(.tradeSurface).resolvedColor(with: traitCollection)
-	backgroundColor = surfaceColor
-	layer.shadowColor = UIColor.mobitColors(.tradeSeparator).resolvedColor(with: traitCollection).cgColor
-	lightShadow?.backgroundColor = surfaceColor.cgColor
-	lightShadow?.shadowColor = UIColor.mobitColors(.tradeControlSurface).resolvedColor(with: traitCollection).cgColor
+    // 선택된 글꼴이 적용된 제목을 기준으로 밑줄 길이를 정한다.
+    let selectedButton = buttons[selectedIndex]
+    underline.snp.remakeConstraints { make in
+      make.centerX.equalTo(selectedButton)
+      // 좁은 탭에서는 제목 여백보다 버튼 경계를 우선한다.
+      make.width.lessThanOrEqualTo(selectedButton)
+      make.width.equalTo(selectedButton.intrinsicContentSize.width + 2 * underlinePadding).priority(999)
+      make.bottom.equalToSuperview()
+      make.height.equalTo(3)
+    }
+    guard window != nil, underline.bounds.width > 0 else { return }
+    guard animated, !UIAccessibility.isReduceMotionEnabled else {
+      UIView.performWithoutAnimation { self.layoutIfNeeded() }
+      return
+    }
+    UIView.animate(
+      withDuration: 0.24,
+      delay: 0,
+      options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseInOut]
+    ) {
+      self.layoutIfNeeded()
+    }
   }
 }

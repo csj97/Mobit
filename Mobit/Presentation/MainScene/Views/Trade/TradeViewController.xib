@@ -152,9 +152,9 @@
                         <constraint firstAttribute="bottom" relation="greaterThanOrEqual" secondItem="sg4-uM-Uxw" secondAttribute="bottom" id="Iac-cv-LTc"/>
                         <constraint firstAttribute="bottom" secondItem="usN-Ic-cD0" secondAttribute="bottom" id="Zab-Qz-hu6"/>
                         <constraint firstItem="usN-Ic-cD0" firstAttribute="top" secondItem="VqE-1C-Oab" secondAttribute="top" id="gPg-fE-TCz"/>
-                        <constraint firstItem="usN-Ic-cD0" firstAttribute="leading" secondItem="sg4-uM-Uxw" secondAttribute="trailing" constant="20" id="mVe-OR-dYN"/>
-                        <constraint firstItem="sg4-uM-Uxw" firstAttribute="leading" secondItem="VqE-1C-Oab" secondAttribute="leading" constant="20" id="ppU-Ve-gNX"/>
-                        <constraint firstAttribute="trailing" secondItem="usN-Ic-cD0" secondAttribute="trailing" constant="10" id="rKR-dv-s6g"/>
+                        <constraint firstItem="usN-Ic-cD0" firstAttribute="leading" secondItem="sg4-uM-Uxw" secondAttribute="trailing" constant="8" id="mVe-OR-dYN"/>
+                        <constraint firstItem="sg4-uM-Uxw" firstAttribute="leading" secondItem="VqE-1C-Oab" secondAttribute="leading" constant="16" id="ppU-Ve-gNX"/>
+                        <constraint firstAttribute="trailing" secondItem="usN-Ic-cD0" secondAttribute="trailing" constant="16" id="rKR-dv-s6g"/>
                         <constraint firstItem="sg4-uM-Uxw" firstAttribute="top" relation="greaterThanOrEqual" secondItem="VqE-1C-Oab" secondAttribute="top" id="rn0-s6-glZ"/>
                     </constraints>
                 </view>
@@ -162,7 +162,7 @@
                     <rect key="frame" x="0.0" y="247" width="393" height="40"/>
                     <color key="backgroundColor" name="trade_control_surface"/>
                     <constraints>
-                        <constraint firstAttribute="height" constant="40" id="FdO-4d-mrW"/>
+                        <constraint firstAttribute="height" constant="44" id="FdO-4d-mrW"/>
                     </constraints>
                 </view>
                 <view contentMode="scaleToFill" translatesAutoresizingMaskIntoConstraints="NO" id="om4-Hj-cJa" userLabel="Container View">

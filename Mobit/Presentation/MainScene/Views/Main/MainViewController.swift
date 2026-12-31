@@ -102,7 +102,10 @@ class MainViewController: MobitBaseViewController {
   private var hasCheckedLegacyBTCSettlement = false
   
   var selectedTab: SelectedTab = .krw {
-	didSet { self.reactor.action.onNext(.setSelectedTab(tab: selectedTab)) }
+	didSet {
+	  marketTabs.selectButton(withTag: selectedTab.rawValue)
+	  self.reactor.action.onNext(.setSelectedTab(tab: selectedTab))
+	}
   }
   
   private let cellIndentifier = "MainCryptoTableViewCell"
@@ -200,6 +203,13 @@ class MainViewController: MobitBaseViewController {
 	$0.minimumScaleFactor = 0.4
   }
   
+  // 거래소 버튼과 iOS 26 이상 검색 배경에 iOS 18 스타일의 반경을 적용한다.
+  private static let searchRowCornerRadius: CGFloat = 10
+  // 두 배경의 색상이 다크 모드에서도 함께 바뀌도록 한다.
+  private static let searchRowBackgroundColor = UIColor { traits in
+	traits.userInterfaceStyle == .dark ? .mobitColors(.surfacePrimary) : .systemGray6
+  }
+
   let searchBar = UISearchBar().then {
 	$0.backgroundColor = .clear
 	$0.barTintColor = .clear
@@ -222,37 +232,27 @@ class MainViewController: MobitBaseViewController {
 	$0.clipsToBounds = true
   }
   
+  // 현물과 선물의 마켓 버튼을 트레이딩 상단 탭과 같은 방식으로 표시한다.
+  private let marketTabs = MobitNeumorphicSegmentedControl()
+
   let holdButton: UIButton = UIButton().then {
 	$0.setTitle("보유코인", for: .normal)
-	$0.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-	$0.setTitleColor(.mobitColors(.textPrimary), for: .normal)
-	$0.setTitleColor(.mobitColors(.accentPrimary), for: .selected)
 	$0.tag = 0
   }
   
   let krwButton: UIButton = UIButton().then {
 	$0.setTitle("원화마켓", for: .normal)
-	$0.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-	$0.setTitleColor(.mobitColors(.textPrimary), for: .normal)
-	$0.setTitleColor(.mobitColors(.accentPrimary), for: .selected)
-	$0.isSelected = true
 	$0.tag = 1
   }
   
   let btcButton: UIButton = UIButton().then {
 	$0.setTitle("BTC마켓", for: .normal)
-	$0.titleLabel?.font = UIFont.systemFont(ofSize: 15, weight: .semibold)
-	$0.setTitleColor(.mobitColors(.textPrimary), for: .normal)
-	$0.setTitleColor(.mobitColors(.accentPrimary), for: .selected)
 	$0.tag = 2
   }
   
   // 관심 버튼
   let favoriteButton: UIButton = UIButton().then {
 	$0.setTitle("즐겨찾기", for: .normal)
-	$0.titleLabel?.font = .systemFont(ofSize: 15, weight: .semibold)
-	$0.setTitleColor(.mobitColors(.textPrimary), for: .normal)
-	$0.setTitleColor(.mobitColors(.accentPrimary), for: .selected)
 	$0.tag = 3
   }
   
@@ -428,6 +428,7 @@ class MainViewController: MobitBaseViewController {
       noFavoriteView.flex.bottom(emptyGuideBottomInset)
       rootContainer.flex.layout()
     }
+    alignExchangeSelectorBackground()
     updateMarketListSkeleton()
     (navigationController?.parent as? MobitTabBarViewController)?.alignTradingAccessory(fearGreedFloatingButton)
   }
@@ -442,8 +443,6 @@ class MainViewController: MobitBaseViewController {
 	self.rootContainer.addSubview(self.searchBar)
 	self.rootContainer.addSubview(self.exchangeSelectorButton)
 	self.rootContainer.addSubview(self.portfolioSummaryView)
-	self.rootContainer.addSubview(self.krwButton)
-	self.rootContainer.addSubview(self.favoriteButton)
 	self.rootContainer.addSubview(self.currentPriceButton)
 	self.rootContainer.addSubview(self.previousDayButton)
 	self.rootContainer.addSubview(self.tradingVolumeButton)
@@ -497,9 +496,9 @@ class MainViewController: MobitBaseViewController {
 	contentStack.snp.makeConstraints { make in
 	  make.top.equalToSuperview().offset(10)
 	  make.leading.equalToSuperview().inset(14)
-	  // FlexLayout이 초기 폭을 정하기 전의 순간 충돌을 피한다.
+	  // FlexLayout의 초기 크기가 0일 때 끝과 하단 여백이 먼저 양보한다.
 	  make.trailing.equalToSuperview().inset(14).priority(999)
-	  make.bottom.equalToSuperview().offset(-10)
+	  make.bottom.equalToSuperview().inset(10).priority(999)
 	}
 
 	leftColumnStack.snp.makeConstraints { make in
@@ -775,30 +774,18 @@ class MainViewController: MobitBaseViewController {
   }
   
   func setTabButton() {
-	self.holdButton.addTarget(
-	  self, action: #selector(tapOnTabButton(_:)), for: .touchUpInside
-	)
-	self.krwButton.addTarget(
-	  self, action: #selector(tapOnTabButton(_:)), for: .touchUpInside
-	)
-	self.btcButton.addTarget(
-	  self, action: #selector(tapOnTabButton(_:)), for: .touchUpInside
-	)
-	self.favoriteButton.addTarget(
-	  self, action: #selector(tapOnTabButton(_:)), for: .touchUpInside
-	)
-	self.updateMarketTabFonts()
+	// 상품별로 노출하는 마켓만 같은 너비로 배치한다.
+	let buttons = TradingRules.visibleMarketCurrencies(for: ExchangeSelectionStore.currentProduct).contains(.btc)
+	  ? [holdButton, krwButton, btcButton, favoriteButton]
+	  : [holdButton, krwButton, favoriteButton]
+	for button in buttons {
+	  button.addTarget(self, action: #selector(tapOnTabButton(_:)), for: .touchUpInside)
+	}
+	marketTabs.setButtons(buttons)
+	marketTabs.selectButton(withTag: selectedTab.rawValue)
   }
   
   @objc private func tapOnTabButton(_ sender: UIButton) {
-	self.holdButton.isSelected = false
-	self.krwButton.isSelected = false
-	self.btcButton.isSelected = false
-	self.favoriteButton.isSelected = false
-	
-	sender.isSelected = true
-	self.updateMarketTabFonts()
-	
 	guard sender.tag != self.selectedTab.rawValue else { return }
 	
 	switch sender.tag {
@@ -836,36 +823,34 @@ class MainViewController: MobitBaseViewController {
 	self.updateSortHeaderUI()
   }
 
-  // 선택된 마켓 탭을 강조한다.
-  private func updateMarketTabFonts() {
-	[self.holdButton, self.krwButton, self.btcButton, self.favoriteButton].forEach { button in
-	  let fontSize: CGFloat = button.isSelected ? 16 : 15
-	  let fontWeight: UIFont.Weight = button.isSelected ? .bold : .semibold
-	  button.titleLabel?.font = .systemFont(ofSize: fontSize, weight: fontWeight)
-	}
-  }
-  
   /// UISearchBar 설정
   func setSearchBar() {
-	if let searchTextField = self.searchBar.value(
-	  forKey: "searchField"
-	) as? UISearchTextField {
-	  searchTextField.do {
-		$0.backgroundColor = UIColor { traitCollection in
-		  traitCollection.userInterfaceStyle == .dark
-			? .mobitColors(.surfacePrimary)
-			: .systemGray6
-		}
-		$0.textColor = .mobitColors(.textPrimary)
-		$0.font = .systemFont(ofSize: 13)
-		$0.attributedPlaceholder = NSAttributedString(
-		  string: "코인명/심볼 검색",
-		  attributes: [
-			.font: UIFont.systemFont(ofSize: 13),
-			.foregroundColor: UIColor.mobitColors(.textTertiary)
-		  ]
-		)
-	  }
+	// 모든 버전에서 시스템 입력칸의 배치와 편집 동작을 유지한다.
+	let field = searchBar.searchTextField
+	field.textColor = .mobitColors(.textPrimary)
+	field.font = .systemFont(ofSize: 13)
+	field.attributedPlaceholder = NSAttributedString(
+	  string: "코인명/심볼 검색",
+	  attributes: [
+		.font: UIFont.systemFont(ofSize: 13),
+		.foregroundColor: UIColor.mobitColors(.textTertiary)
+	  ]
+	)
+
+	if #available(iOS 26.0, *) {
+	  // 투명한 입력칸에도 남는 시스템 캡슐 테두리와 그림자를 제거한다.
+	  field.borderStyle = .none
+	  field.backgroundColor = .clear
+	  // 거래소 버튼과 같은 모서리를 적용할 배경이다.
+	  let background = UIView()
+	  background.isUserInteractionEnabled = false
+	  background.backgroundColor = Self.searchRowBackgroundColor
+	  background.layer.cornerCurve = .continuous
+	  background.layer.cornerRadius = Self.searchRowCornerRadius
+	  searchBar.insertSubview(background, at: 0)
+	  background.snp.makeConstraints { $0.edges.equalTo(field) }
+	} else {
+	  field.backgroundColor = Self.searchRowBackgroundColor
 	}
 	self.searchBar.delegate = self
   }
@@ -882,45 +867,70 @@ class MainViewController: MobitBaseViewController {
 	  trailing: 12
 	)
 	configuration.baseForegroundColor = .mobitColors(.textPrimary)
-	// 단일 중립 톤 pill 하나만 사용하고 테두리는 두지 않는다.
+	// 거래소 선택 버튼에 검색 입력칸과 같은 배경을 적용한다.
 	var background = UIButton.Configuration.plain().background
-	background.backgroundColor = UIColor { traitCollection in
-	  traitCollection.userInterfaceStyle == .dark
-	  ? .mobitColors(.surfacePrimary)
-	  : .systemGray6
-	}
+	background.backgroundColor = Self.searchRowBackgroundColor
 	background.strokeWidth = 0
-	background.cornerRadius = 18
+	configuration.cornerStyle = .fixed
+	background.cornerRadius = Self.searchRowCornerRadius
 	configuration.background = background
 	self.exchangeSelectorButton.configuration = configuration
 	self.exchangeSelectorButton.layer.cornerCurve = .continuous
 	self.updateExchangeSelectorButtonTitle()
   }
   
+  private func alignExchangeSelectorBackground() {
+	// UISearchBar 내부 입력칸의 여백은 iOS 버전에 따라 달라진다.
+	searchBar.layoutIfNeeded()
+	// 두 컨트롤의 터치 영역은 유지하고 입력칸의 상하단만 맞춘다.
+	let field = searchBar.searchTextField
+	// 버튼 좌표로 변환해 위아래 여백의 픽셀 반올림까지 반영한다.
+	let frame = field.convert(field.bounds, to: exchangeSelectorButton)
+	guard frame.height > 0 else { return }
+	if #unavailable(iOS 17.0) {
+	  // iOS 16은 버튼 배경 여백을 무시하므로 터치 영역은 두고 표시 범위만 제한한다.
+	  let visibleBounds = CGRect(
+		x: 0,
+		y: frame.minY,
+		width: exchangeSelectorButton.bounds.width,
+		height: frame.height
+	  )
+	  if exchangeSelectorButton.layer.mask?.frame != visibleBounds {
+		// 검색 입력칸과 같은 높이와 모서리로 버튼을 표시한다.
+		let mask = CALayer()
+		mask.frame = visibleBounds
+		mask.backgroundColor = UIColor.black.cgColor
+		mask.cornerCurve = .continuous
+		mask.cornerRadius = Self.searchRowCornerRadius
+		exchangeSelectorButton.layer.mask = mask
+	  }
+	}
+	// 배경만 조정해 로고와 제목의 여백은 유지한다.
+	let insets = NSDirectionalEdgeInsets(
+	  top: frame.minY,
+	  leading: 0,
+	  bottom: exchangeSelectorButton.bounds.height - frame.maxY,
+	  trailing: 0
+	)
+	guard exchangeSelectorButton.configuration?.background.backgroundInsets != insets else { return }
+	exchangeSelectorButton.configuration?.background.backgroundInsets = insets
+  }
+
   /// FlexItem 설정
   func setUpFlexItems() {
 	rootContainer.flex
 	  .justifyContent(.start)
 	  .direction(.column).define { flex in
-		flex.addItem().direction(.row).alignItems(.center).define { flex in
-		  flex.addItem(self.searchBar).grow(1).shrink(1).height(45)
-		  flex.addItem(self.exchangeSelectorButton).marginLeft(8).marginRight(6).height(45)
+		// 시스템 검색바의 자연 높이를 따르고 기존 45pt 터치 영역을 보장한다.
+		flex.addItem().direction(.row).alignItems(.stretch).minHeight(45).define { flex in
+		  flex.addItem(self.searchBar).grow(1).shrink(1)
+		  flex.addItem(self.exchangeSelectorButton).marginLeft(4).marginRight(6)
 		}
 
 		flex.addItem(self.portfolioSummaryView)
 		  .marginTop(4)
-		  .marginBottom(6)
 
-		flex.addItem().direction(.row).define { flex in
-          let buttons = TradingRules.visibleMarketCurrencies(for: ExchangeSelectionStore.currentProduct).contains(.btc)
-            ? [self.holdButton, self.krwButton, self.btcButton, self.favoriteButton]
-            : [self.holdButton, self.krwButton, self.favoriteButton]
-          buttons.forEach { button in
-            flex.addItem(button).basis(0).grow(1)
-          }
-		}.height(40)
-		
-		flex.addItem(DividerLineView()).height(1)
+		flex.addItem(self.marketTabs).height(MobitLayout.minimumTouchSize)
 		
 		flex.addItem().direction(.row).define { flex in
 		  flex.addItem().basis(0).grow(1).shrink(1)
@@ -1720,13 +1730,17 @@ extension MainViewController: View {
     // 보유 탭 전환도 셀 종류가 달라지므로 구조 변경으로 취급한다.
     let structureChanged = current.sectionIdentifiers != [.main] || current.itemIdentifiers != rows
     guard structureChanged || !changedRows.isEmpty else { return }
+    // 화면 이탈 후 도착한 갱신은 셀을 조회하지 않고 표시 데이터에만 반영한다.
+    let isInWindow = tableView.window != nil
     // 셀을 누르는 동안에는 행의 추가·삭제·이동을 미룬다.
-    if structureChanged && self.tableView.visibleCells.contains(where: \.isHighlighted) {
+    if structureChanged && isInWindow && tableView.visibleCells.contains(where: \.isHighlighted) {
       self.needsRefreshAfterHighlight = true
       return
     }
     self.displayedQuotes = quotes
     if !structureChanged {
+      // 화면을 다시 열면 viewWillAppear의 reloadData가 최신 시세로 셀을 구성한다.
+      guard isInWindow else { return }
       // 행 ID와 순서가 같으면 스냅샷 적용을 생략하고 변경된 행의 셀만 갱신한다.
       for row in changedRows {
         guard let indexPath = dataSource.indexPath(for: row),
@@ -1740,8 +1754,8 @@ extension MainViewController: View {
     var snapshot = NSDiffableDataSourceSnapshot<TableViewSection, MarketRowID>()
     snapshot.appendSections([.main])
     snapshot.appendItems(rows, toSection: .main)
-    snapshot.reconfigureItems(changedRows)
-    dataSource.apply(snapshot, animatingDifferences: false)
+    // 차이 적용은 애니메이션을 꺼도 화면 이탈 후 셀 배치가 실행될 수 있다.
+    dataSource.applySnapshotUsingReloadData(snapshot)
   }
 
   private func refreshDisplayedList(totalList: [CryptoCellInfo]? = nil) {
@@ -2079,6 +2093,7 @@ final class MainNativeAdPopupViewController: UIViewController {
 	let symbolConfig = UIImage.SymbolConfiguration(pointSize: 18, weight: .bold)
 	closeButton.setPreferredSymbolConfiguration(symbolConfig, forImageIn: .normal)
 	closeButton.setImage(UIImage(systemName: "xmark"), for: .normal)
+	closeButton.accessibilityLabel = FuturesText.text("settings_close")
 	closeButton.addTarget(self, action: #selector(self.dismissPopup), for: .touchUpInside)
 
     let cardView = self.makeAdCardView(ad: self.ad)
@@ -2096,20 +2111,21 @@ final class MainNativeAdPopupViewController: UIViewController {
 	closeBackgroundView.snp.makeConstraints { make in
 	  make.trailing.equalTo(cardView.snp.trailing)
 	  make.top.equalTo(cardView.snp.bottom)
-	  make.width.height.equalTo(40)
+	  make.width.height.equalTo(MobitLayout.minimumTouchSize)
+	  make.bottom.lessThanOrEqualTo(self.view.safeAreaLayoutGuide)
 	}
 
 	closeButton.snp.makeConstraints { make in
-	  make.center.equalToSuperview()
 	  make.edges.equalToSuperview()
 	}
 	
 	cardView.snp.makeConstraints { make in
-	  make.center.equalToSuperview()
+	  make.centerX.equalToSuperview()
+	  // 작은 화면에서는 카드보다 아래에 붙은 닫기 버튼까지 안전 영역에 둔다.
+	  make.centerY.equalToSuperview().priority(999)
 	  make.leading.greaterThanOrEqualTo(self.view.safeAreaLayoutGuide.snp.leading).offset(16)
 	  make.trailing.lessThanOrEqualTo(self.view.safeAreaLayoutGuide.snp.trailing).offset(-16)
 	  make.top.greaterThanOrEqualTo(self.view.safeAreaLayoutGuide.snp.top).offset(16)
-	  make.bottom.lessThanOrEqualTo(self.view.safeAreaLayoutGuide.snp.bottom).offset(-16)
 	  make.width.equalTo(self.view.safeAreaLayoutGuide.snp.width).multipliedBy(0.88).priority(999)
 	}
   }

@@ -93,11 +93,15 @@ final class MobitTabBar: UIView {
 		
 		container.addSubview(itemStackView)
 		itemStackView.snp.makeConstraints { make in
-		  make.edges.equalToSuperview()
+		  make.horizontalEdges.equalToSuperview()
+		  make.verticalEdges.equalToSuperview().inset(4)
 		}
 		
 		let button = UIButton().then { button in
 		  button.backgroundColor = .clear
+		  button.accessibilityLabel = self.tabLabelsText[i]
+		  button.accessibilityIdentifier = "tab.\(item)"
+		  itemStackView.accessibilityElementsHidden = true
 		  button.addAction { [weak self] in
 			self?.selectedIndex = i
 			self?.didSelectItem?(i)
@@ -119,9 +123,9 @@ final class MobitTabBar: UIView {
 	
 	stackView.snp.makeConstraints { make in
 	  make.leading.trailing.equalToSuperview()
-	  make.top.equalToSuperview().inset(14)
+	  make.top.equalToSuperview().inset(10)
 	  // 탭 아이템은 홈 인디케이터 영역을 피해 safe area 위쪽에 배치
-	  make.bottom.equalTo(self.safeAreaLayoutGuide).inset(15)
+	  make.bottom.equalTo(self.safeAreaLayoutGuide).inset(11)
 	}
 	
   }
@@ -148,6 +152,7 @@ final class MobitTabBar: UIView {
 		selectedImage.tintColor = textColor
 		selectedTextLabel.font = font
 		selectedTextLabel.textColor = textColor
+		stackView.arrangedSubviews[i].subviews.compactMap { $0 as? UIButton }.first?.isSelected = isButtonSelected
 	  }
   }
 

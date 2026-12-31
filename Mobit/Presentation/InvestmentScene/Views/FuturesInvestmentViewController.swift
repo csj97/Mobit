@@ -312,8 +312,8 @@ final class FuturesInvestmentViewController: MobitBaseViewController, UITableVie
     NSLayoutConstraint.activate([
       dataErrorView.topAnchor.constraint(equalTo: footer.topAnchor, constant: 12),
       dataErrorView.bottomAnchor.constraint(equalTo: footer.bottomAnchor, constant: -12),
-      dataErrorView.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: 20),
-      dataErrorView.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -20)
+      dataErrorView.leadingAnchor.constraint(equalTo: footer.leadingAnchor, constant: MobitLayout.contentInset),
+      dataErrorView.trailingAnchor.constraint(equalTo: footer.trailingAnchor, constant: -MobitLayout.contentInset)
     ])
     return footer
   }

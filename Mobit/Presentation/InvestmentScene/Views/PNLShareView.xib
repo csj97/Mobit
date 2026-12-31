@@ -38,6 +38,10 @@
                                                 </label>
                                                 <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="8aZ-Hu-eR7" userLabel="Close Button">
                                                     <rect key="frame" x="260.33333333333331" y="15" width="19.666666666666686" height="22"/>
+                                                    <constraints>
+                                                        <constraint firstAttribute="width" constant="44" id="share-close-width"/>
+                                                        <constraint firstAttribute="height" constant="44" id="share-close-height"/>
+                                                    </constraints>
                                                     <color key="tintColor" white="1" alpha="1" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
                                                     <inset key="imageEdgeInsets" minX="0.0" minY="0.0" maxX="2.2250738585072014e-308" maxY="0.0"/>
                                                     <state key="normal" image="xmark.circle" catalog="system"/>
@@ -169,21 +173,21 @@
                                             </subviews>
                                             <color key="backgroundColor" red="0.22745099660000001" green="0.21960783" blue="0.60392159219999997" alpha="1" colorSpace="custom" customColorSpace="displayP3"/>
                                             <constraints>
-                                                <constraint firstAttribute="bottom" secondItem="n7q-t6-g0p" secondAttribute="bottom" constant="15" id="1Ou-dL-mQm"/>
+                                                <constraint firstAttribute="bottom" secondItem="n7q-t6-g0p" secondAttribute="bottom" constant="16" id="1Ou-dL-mQm"/>
                                                 <constraint firstItem="jsS-DW-5IZ" firstAttribute="top" secondItem="uTf-jw-kT1" secondAttribute="bottom" constant="20" id="1g9-6K-Vz3"/>
                                                 <constraint firstAttribute="bottom" secondItem="8Mm-aQ-zHc" secondAttribute="bottom" constant="30" id="8b1-Nh-a9d"/>
-                                                <constraint firstItem="uTf-jw-kT1" firstAttribute="leading" secondItem="czA-K3-gbl" secondAttribute="leading" constant="15" id="8fK-5R-0SW"/>
+                                                <constraint firstItem="uTf-jw-kT1" firstAttribute="leading" secondItem="czA-K3-gbl" secondAttribute="leading" constant="16" id="8fK-5R-0SW"/>
                                                 <constraint firstItem="uTf-jw-kT1" firstAttribute="top" secondItem="AxS-Iu-kQU" secondAttribute="bottom" constant="30" id="CNA-MW-WQd"/>
-                                                <constraint firstAttribute="trailing" secondItem="8aZ-Hu-eR7" secondAttribute="trailing" constant="15" id="LWs-ZU-7jI"/>
-                                                <constraint firstItem="AxS-Iu-kQU" firstAttribute="top" secondItem="czA-K3-gbl" secondAttribute="top" constant="15" id="Nqj-sg-vpv"/>
-                                                <constraint firstItem="8aZ-Hu-eR7" firstAttribute="top" secondItem="czA-K3-gbl" secondAttribute="top" constant="15" id="Vss-97-cUZ"/>
-                                                <constraint firstItem="AxS-Iu-kQU" firstAttribute="leading" secondItem="czA-K3-gbl" secondAttribute="leading" constant="15" id="Yq6-Rp-LfX"/>
-                                                <constraint firstAttribute="trailing" secondItem="n7q-t6-g0p" secondAttribute="trailing" constant="15" id="lrw-ap-J1q"/>
+                                                <constraint firstAttribute="trailing" secondItem="8aZ-Hu-eR7" secondAttribute="trailing" constant="4" id="LWs-ZU-7jI"/>
+                                                <constraint firstItem="AxS-Iu-kQU" firstAttribute="top" secondItem="czA-K3-gbl" secondAttribute="top" constant="16" id="Nqj-sg-vpv"/>
+                                                <constraint firstItem="8aZ-Hu-eR7" firstAttribute="top" secondItem="czA-K3-gbl" secondAttribute="top" constant="4" id="Vss-97-cUZ"/>
+                                                <constraint firstItem="AxS-Iu-kQU" firstAttribute="leading" secondItem="czA-K3-gbl" secondAttribute="leading" constant="16" id="Yq6-Rp-LfX"/>
+                                                <constraint firstAttribute="trailing" secondItem="n7q-t6-g0p" secondAttribute="trailing" constant="16" id="lrw-ap-J1q"/>
                                                 <constraint firstItem="8Mm-aQ-zHc" firstAttribute="top" secondItem="jsS-DW-5IZ" secondAttribute="bottom" constant="24" id="muP-hQ-HEN"/>
-                                                <constraint firstItem="jsS-DW-5IZ" firstAttribute="leading" secondItem="czA-K3-gbl" secondAttribute="leading" constant="15" id="qvT-TF-FpL"/>
-                                                <constraint firstItem="8Mm-aQ-zHc" firstAttribute="leading" secondItem="czA-K3-gbl" secondAttribute="leading" constant="15" id="uFK-Xn-ndc"/>
-                                                <constraint firstItem="uTf-jw-kT1" firstAttribute="trailing" relation="lessThanOrEqual" secondItem="czA-K3-gbl" secondAttribute="trailing" constant="-15" id="share-market-trailing"/>
-                                                <constraint firstItem="jsS-DW-5IZ" firstAttribute="trailing" relation="lessThanOrEqual" secondItem="czA-K3-gbl" secondAttribute="trailing" constant="-15" id="share-profit-trailing"/>
+                                                <constraint firstItem="jsS-DW-5IZ" firstAttribute="leading" secondItem="czA-K3-gbl" secondAttribute="leading" constant="16" id="qvT-TF-FpL"/>
+                                                <constraint firstItem="8Mm-aQ-zHc" firstAttribute="leading" secondItem="czA-K3-gbl" secondAttribute="leading" constant="16" id="uFK-Xn-ndc"/>
+                                                <constraint firstItem="uTf-jw-kT1" firstAttribute="trailing" relation="lessThanOrEqual" secondItem="czA-K3-gbl" secondAttribute="trailing" constant="-16" id="share-market-trailing"/>
+                                                <constraint firstItem="jsS-DW-5IZ" firstAttribute="trailing" relation="lessThanOrEqual" secondItem="czA-K3-gbl" secondAttribute="trailing" constant="-16" id="share-profit-trailing"/>
                                                 <constraint firstItem="8Mm-aQ-zHc" firstAttribute="trailing" relation="lessThanOrEqual" secondItem="n7q-t6-g0p" secondAttribute="leading" constant="-12" id="share-metrics-trailing"/>
                                             </constraints>
                                             <userDefinedRuntimeAttributes>
@@ -192,7 +196,7 @@
                                                 </userDefinedRuntimeAttribute>
                                             </userDefinedRuntimeAttributes>
                                         </view>
-                                        <stackView opaque="NO" contentMode="scaleToFill" distribution="fillEqually" spacing="20" translatesAutoresizingMaskIntoConstraints="NO" id="Lt7-FF-Qmo">
+                                        <stackView opaque="NO" contentMode="scaleToFill" distribution="fillEqually" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="Lt7-FF-Qmo">
                                             <rect key="frame" x="0.0" y="467" width="295" height="56"/>
                                             <subviews>
                                                 <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="tmg-UO-dIq">
@@ -276,6 +280,7 @@
             <connections>
                 <outlet property="entryTitle" destination="KlU-sr-pbO" id="fn-share-entry"/>
                 <outlet property="exitTitle" destination="IoI-En-UBG" id="fn-share-exit"/>
+                <outlet property="closeButton" destination="8aZ-Hu-eR7" id="share-close-outlet"/>
                 <outlet property="buttonStackView" destination="Lt7-FF-Qmo" id="D92-da-81D"/>
                 <outlet property="entryPriceLabel" destination="tu6-sh-BaS" id="2aE-UZ-eVK"/>
                 <outlet property="exitPriceLabel" destination="BzC-zS-Dv2" id="8zZ-xN-bZh"/>

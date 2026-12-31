@@ -152,6 +152,7 @@ class TradeAverageCalcView: UIView {
 	self.newBuyQuantitySymbolLabel.text = self.cryptoSymbol
 	self.newBuyAveragePriceCurrencyLabel.text = FuturesText.text("currency_krw_unit")
 	
+	self.closeButton.accessibilityLabel = FuturesText.text("settings_close")
 	self.newBuyQuantityTextField.keyboardType = .decimalPad
 	self.newBuyPriceTextField.keyboardType = .decimalPad
 	

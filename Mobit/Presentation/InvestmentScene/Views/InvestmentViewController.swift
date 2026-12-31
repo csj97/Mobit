@@ -136,8 +136,8 @@ class InvestmentViewController: MobitBaseViewController {
   override func traitCollectionDidChange(_ previousTraitCollection: UITraitCollection?) {
 	super.traitCollectionDidChange(previousTraitCollection)
 	guard previousTraitCollection?.hasDifferentColorAppearance(comparedTo: traitCollection) == true else { return }
+	// 셀은 테마 변경을 직접 처리하므로 탭 전환 중 목록을 다시 불러올 필요가 없다.
 	applyThemeColors()
-	transactionTableview.reloadData()
   }
   
   func setUI() {

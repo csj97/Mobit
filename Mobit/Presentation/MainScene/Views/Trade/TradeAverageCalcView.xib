@@ -23,7 +23,7 @@
                 <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="24" translatesAutoresizingMaskIntoConstraints="NO" id="TZY-qa-DUK">
                     <rect key="frame" x="24" y="74.333333333333343" width="345" height="258.66666666666663"/>
                     <subviews>
-                        <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="12" translatesAutoresizingMaskIntoConstraints="NO" id="lbL-oa-CXu">
+                        <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="lbL-oa-CXu">
                             <rect key="frame" x="0.0" y="0.0" width="345" height="116.66666666666667"/>
                             <subviews>
                                 <stackView opaque="NO" contentMode="scaleToFill" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="N8e-sw-7bU">
@@ -35,7 +35,7 @@
                                             <color key="textColor" name="trade_text_secondary"/>
                                             <nil key="highlightedColor"/>
                                         </label>
-                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" verticalHuggingPriority="251" text="0 BTC" textAlignment="right" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="MIP-NM-B1o">
+                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" verticalHuggingPriority="251" text="0 BTC" textAlignment="right" lineBreakMode="characterWrap" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" numberOfLines="0" id="MIP-NM-B1o">
                                             <rect key="frame" x="72" y="0.0" width="273" height="19.333333333333332"/>
                                             <fontDescription key="fontDescription" type="system" pointSize="16"/>
                                             <color key="textColor" name="trade_text_primary"/>
@@ -52,7 +52,7 @@
                                             <color key="textColor" name="trade_text_secondary"/>
                                             <nil key="highlightedColor"/>
                                         </label>
-                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" verticalHuggingPriority="251" text="0 원" textAlignment="right" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="LTp-TM-zYN">
+                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" verticalHuggingPriority="251" text="0 원" textAlignment="right" lineBreakMode="characterWrap" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" numberOfLines="0" id="LTp-TM-zYN">
                                             <rect key="frame" x="118" y="0.0" width="227" height="19.333333333333332"/>
                                             <fontDescription key="fontDescription" type="system" pointSize="16"/>
                                             <color key="textColor" name="trade_text_primary"/>
@@ -74,6 +74,9 @@
                                             <subviews>
                                                 <textField opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="248" contentHorizontalAlignment="left" contentVerticalAlignment="center" placeholder="0 BTC" textAlignment="right" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="T86-bv-gtm">
                                                     <rect key="frame" x="0.0" y="0.0" width="237.33333333333334" height="20"/>
+                                                    <constraints>
+                                                        <constraint firstAttribute="height" relation="greaterThanOrEqual" constant="44" id="calc-quantity-height"/>
+                                                    </constraints>
                                                     <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
                                                     <color key="textColor" name="trade_text_primary"/>
                                                     <fontDescription key="fontDescription" type="system" pointSize="16"/>
@@ -106,6 +109,9 @@
                                             <subviews>
                                                 <textField opaque="NO" contentMode="scaleToFill" horizontalHuggingPriority="248" contentHorizontalAlignment="left" contentVerticalAlignment="center" placeholder="0 원" textAlignment="right" minimumFontSize="17" translatesAutoresizingMaskIntoConstraints="NO" id="tLB-n3-jld">
                                                     <rect key="frame" x="0.0" y="0.0" width="232.33333333333334" height="22"/>
+                                                    <constraints>
+                                                        <constraint firstAttribute="height" relation="greaterThanOrEqual" constant="44" id="calc-price-height"/>
+                                                    </constraints>
                                                     <color key="backgroundColor" white="0.0" alpha="0.0" colorSpace="custom" customColorSpace="genericGamma22GrayColorSpace"/>
                                                     <color key="textColor" name="trade_text_primary"/>
                                                     <fontDescription key="fontDescription" type="system" pointSize="16"/>
@@ -136,7 +142,7 @@
                                             <color key="textColor" name="trade_text_primary"/>
                                             <nil key="highlightedColor"/>
                                         </label>
-                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" text="000,000,000,000 원" textAlignment="center" lineBreakMode="tailTruncation" numberOfLines="2" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="pX5-DE-d17">
+                                        <label opaque="NO" userInteractionEnabled="NO" contentMode="left" horizontalHuggingPriority="251" text="000,000,000,000 원" textAlignment="center" lineBreakMode="characterWrap" numberOfLines="0" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="pX5-DE-d17">
                                             <rect key="frame" x="0.0" y="36" width="321" height="58"/>
                                             <fontDescription key="fontDescription" type="system" weight="medium" pointSize="26"/>
                                             <color key="textColor" name="trade_text_primary"/>
@@ -182,8 +188,8 @@
                 <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="Mq5-aq-O0R">
                     <rect key="frame" x="349" y="12" width="32" height="32"/>
                     <constraints>
-                        <constraint firstAttribute="width" constant="32" id="4SE-1W-Uwi"/>
-                        <constraint firstAttribute="height" constant="32" id="ysD-mQ-qsY"/>
+                        <constraint firstAttribute="width" constant="44" id="4SE-1W-Uwi"/>
+                        <constraint firstAttribute="height" constant="44" id="ysD-mQ-qsY"/>
                     </constraints>
                     <color key="tintColor" name="trade_text_primary"/>
                     <inset key="imageEdgeInsets" minX="0.0" minY="0.0" maxX="2.2250738585072014e-308" maxY="0.0"/>
@@ -195,7 +201,7 @@
             </subviews>
             <color key="backgroundColor" name="trade_background"/>
             <constraints>
-                <constraint firstAttribute="trailing" secondItem="Mq5-aq-O0R" secondAttribute="trailing" constant="12" id="1hx-a1-wt9"/>
+                <constraint firstAttribute="trailing" secondItem="Mq5-aq-O0R" secondAttribute="trailing" constant="8" id="1hx-a1-wt9"/>
                 <constraint firstItem="A6R-6B-EGK" firstAttribute="leading" secondItem="iN0-l3-epB" secondAttribute="leading" constant="24" id="EQI-ER-Duv"/>
                 <constraint firstItem="A6R-6B-EGK" firstAttribute="top" secondItem="TZY-qa-DUK" secondAttribute="bottom" constant="24" id="Eh6-Eg-jn2"/>
                 <constraint firstAttribute="bottom" secondItem="A6R-6B-EGK" secondAttribute="bottom" constant="24" id="HNb-ez-4V5"/>
@@ -205,7 +211,7 @@
                 <constraint firstItem="0T2-cD-T7X" firstAttribute="leading" secondItem="iN0-l3-epB" secondAttribute="leading" constant="24" id="kNX-oZ-q7P"/>
                 <constraint firstAttribute="trailing" secondItem="TZY-qa-DUK" secondAttribute="trailing" constant="24" id="mcs-aO-mh9"/>
                 <constraint firstItem="0T2-cD-T7X" firstAttribute="top" secondItem="iN0-l3-epB" secondAttribute="top" constant="24" id="orA-Ef-gtl"/>
-                <constraint firstItem="Mq5-aq-O0R" firstAttribute="top" secondItem="iN0-l3-epB" secondAttribute="top" constant="12" id="zw6-M7-f5X"/>
+                <constraint firstItem="Mq5-aq-O0R" firstAttribute="top" secondItem="iN0-l3-epB" secondAttribute="top" constant="8" id="zw6-M7-f5X"/>
             </constraints>
             <freeformSimulatedSizeMetrics key="simulatedDestinationMetrics"/>
             <userDefinedRuntimeAttributes>

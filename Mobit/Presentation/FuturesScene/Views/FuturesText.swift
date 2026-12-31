@@ -149,7 +149,9 @@ enum FuturesText {
 	button.configuration = configuration
 	button.titleLabel?.adjustsFontForContentSizeCategory = true
 	button.addAction(UIAction { _ in action() }, for: .touchUpInside)
-	button.heightAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+	button.heightAnchor.constraint(
+	  greaterThanOrEqualToConstant: filled ? MobitLayout.primaryButtonHeight : MobitLayout.minimumTouchSize
+	).isActive = true
 	return button
   }
 }

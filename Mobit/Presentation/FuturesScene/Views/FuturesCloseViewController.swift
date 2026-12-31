@@ -42,7 +42,7 @@ final class FuturesCloseViewController: UIViewController, UIAdaptivePresentation
   // 실제 선택한 수량이 전체 수량의 몇 %인지 표시한다.
   private let percentLabel = FuturesText.label(style: .subheadline)
   // 카드·입력·하단 동작이 공유하는 시트 좌우 여백이다.
-  private let horizontalPadding: CGFloat = 20
+  private let horizontalPadding = MobitLayout.contentInset
   // 포지션의 종목·방향·보유 정보를 묶는 카드다.
   private let positionCard = UIStackView()
   // 현재 시세를 보유 수량과 별도 열에 표시한다.
@@ -209,7 +209,7 @@ final class FuturesCloseViewController: UIViewController, UIAdaptivePresentation
       ]
     )
     content.axis = .vertical
-    content.spacing = 22
+    content.spacing = MobitLayout.sectionSpacing
     // 입력 영역 전체를 스크롤하고 하단 주문 버튼은 키보드 위에 둔다.
     let scrollView = UIScrollView()
     scrollView.keyboardDismissMode = .interactive

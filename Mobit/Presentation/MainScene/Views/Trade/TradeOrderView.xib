@@ -29,7 +29,7 @@
                             <rect key="frame" x="10" y="16" width="223" height="40"/>
                             <color key="backgroundColor" name="trade_control_surface"/>
                             <constraints>
-                                <constraint firstAttribute="height" constant="40" id="Rq2-H5-nIP"/>
+                                <constraint firstAttribute="height" constant="44" id="Rq2-H5-nIP"/>
                             </constraints>
                         </view>
                         <scrollView clipsSubviews="YES" multipleTouchEnabled="YES" contentMode="scaleToFill" alwaysBounceVertical="YES" keyboardDismissMode="interactive" contentInsetAdjustmentBehavior="never" translatesAutoresizingMaskIntoConstraints="NO" id="spot-scroll-view" userLabel="Spot Order Scroll View">
@@ -52,7 +52,7 @@
                                                         <stackView opaque="NO" contentMode="scaleToFill" axis="vertical" spacing="6" translatesAutoresizingMaskIntoConstraints="NO" id="ZkC-2Z-bBV">
                                                             <rect key="frame" x="0.0" y="0.0" width="223" height="29"/>
                                                             <subviews>
-                                                                <stackView opaque="NO" contentMode="scaleToFill" spacing="10" translatesAutoresizingMaskIntoConstraints="NO" id="uqU-4o-ow6">
+                                                                <stackView opaque="NO" contentMode="scaleToFill" spacing="8" translatesAutoresizingMaskIntoConstraints="NO" id="uqU-4o-ow6">
                                                                     <rect key="frame" x="0.0" y="0.0" width="223" height="22"/>
                                                                     <subviews>
                                                                         <label opaque="NO" userInteractionEnabled="NO" contentMode="left" verticalHuggingPriority="251" text="보유자산 현황" textAlignment="natural" lineBreakMode="tailTruncation" baselineAdjustment="alignBaselines" adjustsFontSizeToFit="NO" translatesAutoresizingMaskIntoConstraints="NO" id="ySF-67-wux">
@@ -64,9 +64,11 @@
                                                                         <button opaque="NO" contentMode="scaleToFill" contentHorizontalAlignment="center" contentVerticalAlignment="center" lineBreakMode="middleTruncation" translatesAutoresizingMaskIntoConstraints="NO" id="SN4-gy-H6D">
                                                                             <rect key="frame" x="191" y="0.0" width="32" height="22"/>
                                                                             <constraints>
-                                                                                <constraint firstAttribute="width" constant="32" id="1nx-Ie-I2c"/>
+                                                                                <constraint firstAttribute="width" constant="44" id="1nx-Ie-I2c"/>
+                                                                                <constraint firstAttribute="height" constant="44" id="calc-open-height"/>
                                                                             </constraints>
                                                                             <inset key="imageEdgeInsets" minX="0.0" minY="0.0" maxX="2.2250738585072014e-308" maxY="0.0"/>
+                                                                            <accessibility key="accessibilityConfiguration" label="평단가 계산기"/>
                                                                             <state key="normal" image="calculator"/>
                                                                             <connections>
                                                                                 <action selector="tapOnAveragePriceCalcButton:" destination="01s-3e-MCv" eventType="touchUpInside" id="Avl-TQ-HBt"/>
@@ -225,7 +227,7 @@
                         <constraint firstItem="eCB-Un-W2a" firstAttribute="leading" secondItem="e0J-eg-XXq" secondAttribute="leading" constant="10" id="C8f-dy-QIv"/>
                         <constraint firstItem="spot-scroll-view" firstAttribute="top" secondItem="eCB-Un-W2a" secondAttribute="bottom" id="Is1-mL-sc2"/>
                         <constraint firstItem="spot-scroll-view" firstAttribute="leading" secondItem="e0J-eg-XXq" secondAttribute="leading" id="dpN-Xt-Kps"/>
-                        <constraint firstItem="eCB-Un-W2a" firstAttribute="top" secondItem="e0J-eg-XXq" secondAttribute="top" constant="16" id="fsB-eL-dme"/>
+                        <constraint firstItem="eCB-Un-W2a" firstAttribute="top" secondItem="e0J-eg-XXq" secondAttribute="top" constant="12" id="fsB-eL-dme"/>
                         <constraint firstAttribute="trailing" secondItem="spot-scroll-view" secondAttribute="trailing" id="kJV-An-LYd"/>
                         <constraint firstAttribute="bottom" secondItem="spot-scroll-view" secondAttribute="bottom" priority="750" id="tdZ-Uv-Tbo"/>
                         <constraint firstItem="futures-order-container" firstAttribute="top" secondItem="eCB-Un-W2a" secondAttribute="bottom" id="futures-container-top"/>

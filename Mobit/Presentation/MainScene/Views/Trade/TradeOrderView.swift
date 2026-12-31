@@ -283,8 +283,9 @@ class TradeOrderView: UIView, ViewRule {
           instrument: analyticsInstrument
         )
       }
+	  // 초기 매수 선택은 창에 연결되기 전이므로 첫 배치는 UIKit에 맡긴다.
+	  guard self.window != nil else { return }
 	  self.layoutIfNeeded()
-	  self.segmentedContainerStackView.layoutIfNeeded()
 	}
 	self.orderbookTableView.backgroundColor = .clear
 	self.segmentedControl.selectedIndex = 0

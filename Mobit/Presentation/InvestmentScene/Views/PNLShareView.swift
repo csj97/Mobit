@@ -78,6 +78,8 @@ class PNLShareView: UIView {
   @IBOutlet weak var quantityLabel: UILabel!
   @IBOutlet weak var transactionDateLabel: UILabel!
   @IBOutlet weak var buttonStackView: UIStackView!
+  // 닫기 아이콘에 현재 언어의 동작 이름을 제공한다.
+  @IBOutlet private weak var closeButton: UIButton!
   @IBOutlet weak var entryTitle: UILabel!
   @IBOutlet weak var exitTitle: UILabel!
   
@@ -113,6 +115,7 @@ class PNLShareView: UIView {
   }
   
   func configure(pnlShareUnit: PNLShareUnit) {
+    closeButton.accessibilityLabel = FuturesText.text("settings_close")
     analyticsAccount = pnlShareUnit.exchange.map {
       TradingAccountID(exchange: $0, product: pnlShareUnit.product, currency: .krw)
     }

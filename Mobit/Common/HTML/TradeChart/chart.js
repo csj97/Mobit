@@ -11,9 +11,8 @@ const periods = {
   "1W": { multiplier: 1, timespan: "week", text: "1W" },
   "1M": { multiplier: 1, timespan: "month", text: "1M" }
 };
-const pageSize = 200;
-const refreshDelay = 2000;
 const statusBox = document.querySelector("#status");
+const candleStatus = createCandleStatus("#chart .klinecharts-pro-period-bar", refreshLatest);
 let settings;
 let chart;
 let starting = false;
@@ -24,6 +23,7 @@ let latest;
 let updateBar;
 let restorePreferences;
 let historyFailed = false;
+let loadingHistory = false;
 
 function bindFullScreen() {
   // Pro 0.1.1의 마지막 도구는 브라우저 전체화면 대신 앱의 모달을 연다.
@@ -70,25 +70,32 @@ function scheduleRefresh(delay = refreshDelay) {
 }
 
 async function refreshLatest() {
-  if (!settings.active || refreshing) return;
+  if (!settings.active || !updateBar || refreshing) return;
+  clearTimeout(refreshTimer);
   refreshing = true;
   try {
-    // 재접속 중 지난 봉도 마지막으로 그린 봉부터 시간순으로 보완한다.
-    let bars = await fetchPage(2);
-    while (bars.length && bars[0].timestamp > latest && settings.active) {
-      const older = await fetchPage(pageSize, bars[0].timestamp);
-      if (!older.length) break;
-      bars = older.concat(bars);
+    const callback = updateBar;
+    const isCurrent = () => settings.active && callback === updateBar;
+    const update = await fetchCandleUpdate(latest, fetchPage, isCurrent);
+    if (!update || !isCurrent()) return;
+    if (update.replace) {
+      // Pro가 이전 범위의 과거 봉을 추가하는 동안에는 다음 갱신에서 교체한다.
+      if (loadingHistory) {
+        candleStatus.finish();
+        return;
+      }
+      oldest = update.bars[0].timestamp;
+      chartEngine().applyNewData(update.bars, true);
+      historyFailed = false;
+    } else {
+      for (const bar of update.bars) callback(bar);
     }
-    if (!settings.active) return;
-    for (const bar of bars) {
-      if (bar.timestamp < latest) continue;
-      updateBar(bar);
-      latest = bar.timestamp;
-    }
+    latest = update.bars.at(-1).timestamp;
+    candleStatus.confirmed();
     if (!historyFailed) showStatus();
   } catch {
-    if (settings.active) showStatus(settings.error);
+    // 최신 봉은 자동 재시도를 유지하고 지연 기준을 넘긴 경우에만 안내한다.
+    candleStatus.finish();
   } finally {
     refreshing = false;
     scheduleRefresh();
@@ -184,6 +191,7 @@ function makeDatafeed(initial, layout) {
         initial = null;
         return firstPage;
       }
+      loadingHistory = true;
       try {
         const older = await fetchPage(pageSize, oldest);
         if (older.length) oldest = older[0].timestamp;
@@ -192,6 +200,8 @@ function makeDatafeed(initial, layout) {
         historyFailed = true;
         showStatus(settings.error);
         return [];
+      } finally {
+        loadingHistory = false;
       }
     },
     subscribe(symbol, period, callback) {
@@ -206,10 +216,12 @@ function makeDatafeed(initial, layout) {
         layout = null;
       }
       updateBar = callback;
+      candleStatus.confirmed();
       scheduleRefresh();
     },
     unsubscribe() {
       clearTimeout(refreshTimer);
+      candleStatus.pause();
       updateBar = null;
     }
   };
@@ -280,6 +292,7 @@ window.updateChart = function(next) {
   if (!next.active) {
     document.getElementById("indicator-editor").close();
     clearTimeout(refreshTimer);
+    candleStatus.pause();
     return;
   }
   if (!chart) {
@@ -288,6 +301,7 @@ window.updateChart = function(next) {
   }
   if (!previous.active) {
     window.dispatchEvent(new Event("resize"));
+    candleStatus.resume();
     scheduleRefresh(0);
   }
 };

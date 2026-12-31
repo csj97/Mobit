@@ -216,7 +216,7 @@ final class MoreAccountResetViewController: UIViewController, UIAdaptivePresenta
     // 네 계좌의 표시 순서는 더보기 화면과 동일하게 유지한다.
     let accountsStackView = UIStackView(arrangedSubviews: accountRows)
     accountsStackView.axis = .vertical
-    accountsStackView.spacing = 10
+    accountsStackView.spacing = MobitLayout.itemSpacing
     bodyStackView.addArrangedSubview(accountsStackView)
     errorLabel.text = FuturesText.text("more_accounts_read_error")
     errorLabel.textColor = AccountResetColors.warningText
@@ -500,9 +500,9 @@ private enum AccountResetColors {
   // 흰 글자와 충분한 대비를 갖는 초기화 버튼 색상이다.
   static let button = UIColor(hex: "#E11D48")
   // 선택되지 않은 계좌를 시트 바탕과 구분한다.
-  static let optionBackground = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: "#202733") : UIColor(hex: "#F8FAFC") }
+  static let optionBackground = UIColor.mobitColors(.surfacePrimary, light: UIColor(hex: "#F8FAFC"))
   // 취소와 닫기 버튼에 같은 옅은 배경을 사용한다.
-  static let controlBackground = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: "#272F3C") : UIColor(hex: "#F1F5F9") }
+  static let controlBackground = UIColor.mobitColors(.borderPrimary, light: UIColor(hex: "#F1F5F9"))
   // 주의 문구의 배경은 글자 대비를 방해하지 않게 한다.
   static let warningBackground = UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: "#351E29") : UIColor(hex: "#FFF1F3") }
   // 경고는 색이 옅은 배경 위에서도 읽을 수 있게 한다.
@@ -605,7 +605,7 @@ private final class AccountResetRow: UIButton {
     rowStackView.spacing = 12
     rowStackView.isUserInteractionEnabled = false
     addSubview(rowStackView)
-    rowStackView.snp.makeConstraints { $0.edges.equalToSuperview().inset(14) }
+    rowStackView.snp.makeConstraints { $0.edges.equalToSuperview().inset(MobitLayout.contentInset) }
     snp.makeConstraints { $0.height.greaterThanOrEqualTo(70) }
     addAction(UIAction { _ in callBack() }, for: .touchUpInside)
     updateTextLayout(for: 0)
